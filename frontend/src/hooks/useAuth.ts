@@ -1,19 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase, type Database } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
-type Profile = Database['public']['Tables']['profiles']['Row'];
+type Profile = any;
 
-interface AuthContextType {
-  user: { email: string | null } | null;
-  profile: Profile | null;
-  loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, fullName: string, department: string, role?: string) => Promise<void>;
-  signOut: () => Promise<void>;
-  updateProfile: (updates: Partial<Profile>) => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext = createContext<any>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<{ email: string | null } | null>(null);
@@ -81,18 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile({ ...profile, ...updates });
   }
 
-  const ctxValue: AuthContextType = {
-    user,
-    profile,
-    loading,
-    signIn,
-    signUp,
-    signOut,
-    updateProfile,
-  };
-
   return (
-    <AuthContext.Provider value={ctxValue}>
+    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );
