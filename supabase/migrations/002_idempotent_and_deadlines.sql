@@ -23,6 +23,7 @@ CREATE OR REPLACE FUNCTION add_working_days(start_date DATE, days INTEGER)
 RETURNS DATE
 LANGUAGE plpgsql
 STABLE
+SET search_path = public
 AS $$
 DECLARE
   result DATE := start_date;
@@ -62,7 +63,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_ignitions_dept_row
 -- ============================================================
 -- Представление: унифицированные сроки проверок и актов
 -- ============================================================
-CREATE OR REPLACE VIEW v_inspection_deadlines AS
+CREATE OR REPLACE VIEW v_inspection_deadlines
+WITH (security_invoker = true) AS
 SELECT
   id,
   department,
