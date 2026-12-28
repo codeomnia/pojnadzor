@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { StatCard, formatDate } from '@/components/layout';
-import { Save, Edit, ArrowLeft, AlertTriangle, Clock } from 'lucide.react';
+import { Save, Edit, ArrowLeft, AlertTriangle, Clock } from 'lucide-react';
 
 export default function IgnitionCard() {
   const { id } = useParams();
@@ -254,3 +254,4 @@ export default function IgnitionCard() {
     </div>
   );
 }
+

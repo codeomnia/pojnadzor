@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter, formatDateTime } from '@/components/layout';
-import { ShieldAlert, FileText, Plus } from 'lucide.react';
+import { ShieldAlert, FileText, Plus } from 'lucide-react';
 import { Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
@@ -93,3 +93,4 @@ export function FiresPage() {
     </div>
   );
 }
+

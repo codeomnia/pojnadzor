@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { StatCard, ActDeadlineBadge, formatDate, addWorkingDays } from '@/components/layout';
-import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2 } from 'lucide.react';
+import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2 } from 'lucide-react';
 
 export default function InspectionCard() {
   const { id } = useParams();
@@ -391,3 +391,4 @@ export default function InspectionCard() {
     </div>
   );
 }
+

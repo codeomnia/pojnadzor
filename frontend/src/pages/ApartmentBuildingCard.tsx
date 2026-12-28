@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { StatCard, formatDate, addWorkingDays, isOverdue } from '@/components/layout';
-import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle } from 'lucide.react';
+import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle } from 'lucide-react';
 
 export default function ApartmentBuildingCard() {
   const { id } = useParams();
@@ -283,3 +283,4 @@ export default function ApartmentBuildingCard() {
     </div>
   );
 }
+

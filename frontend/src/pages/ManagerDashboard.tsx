@@ -17,7 +17,7 @@ import {
   Building2,
   BarChart3,
   FileText,
-} from 'lucide.react';
+} from 'lucide-react';
 
 export default function ManagerDashboardPage() {
   const [stats, setStats] = useState<any>(null);
@@ -257,3 +257,4 @@ type Department = typeof DEPARTMENTS[number];
 function tableHeader() {
   return 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b border-gray-200';
 }
+

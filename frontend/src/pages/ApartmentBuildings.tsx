@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter, formatDate } from '@/components/layout';
-import { FileText, Building2, Plus } from 'lucide.react';
+import { FileText, Building2, Plus } from 'lucide-react';
 import { Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
@@ -90,3 +90,4 @@ export function ApartmentBuildingsPage() {
     </div>
   );
 }
+

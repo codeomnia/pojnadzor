@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { StatCard, formatDate } from '@/components/layout';
-import { Save, Edit, ArrowLeft, ShieldAlert, Clock, AlertTriangle } from 'lucide.react';
+import { Save, Edit, ArrowLeft, ShieldAlert, Clock, AlertTriangle } from 'lucide-react';
 
 export default function FireCard() {
   const { id } = useParams();
@@ -310,3 +310,4 @@ export default function FireCard() {
     </div>
   );
 }
+

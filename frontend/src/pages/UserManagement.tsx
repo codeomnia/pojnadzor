@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Search,
   Save,
-} from 'lucide.react';
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type Role = 'inspector' | 'head' | 'admin';
@@ -414,3 +414,4 @@ export default function UserManagementPage() {
 function tableHeader() {
   return 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b border-gray-200';
 }
+

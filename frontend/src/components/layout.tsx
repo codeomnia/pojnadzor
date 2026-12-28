@@ -14,7 +14,7 @@ import {
   BarChart3,
   Mail,
   ShieldCheck,
-} from 'lucide.react';
+} from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { DEPARTMENTS, canSeeAllDepartments } from '@/types';
@@ -273,3 +273,4 @@ export function ActDeadlineBadge({ status }: { status: 'on_time' | 'warning' | '
     </span>
   );
 }
+
