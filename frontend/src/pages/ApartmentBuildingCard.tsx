@@ -1,0 +1,285 @@
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/ui/button';
+import { StatCard, formatDate, addWorkingDays, isOverdue } from '@/components/layout';
+import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle } from 'lucide.react';
+
+export default function ApartmentBuildingCard() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [record, setRecord] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const isNew = id === 'new' || !id;
+
+  useEffect(() => {
+    if (isNew) {
+      setRecord(null);
+      setLoading(false);
+      return;
+    }
+    loadRecord();
+  }, [id, isNew]);
+
+  async function loadRecord() {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('apartment_buildings')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (error) throw error;
+      setRecord(data);
+    } catch (err: any) {
+      setError(err.message || 'Карточка не найдена');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="flex gap-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-8 w-24 animate-pulse rounded bg-gray-200" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!isNew && (error || !record)) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-center">
+        <AlertTriangle className="h-8 w-8 text-red-500 mb-2" />
+        <h2 className="text-sm font-medium text-gray-900">{error || 'Карточка не найдена'}</h2>
+        <Button onClick={() => navigate(-1)} variant="secondary">
+          Назад
+        </Button>
+      </div>
+    );
+  }
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const updates: Record<string, any> = {
+        updated_at: new Date().toISOString(),
+      };
+
+      // Собираем данные из формы по id полей
+      const form = document.getElementById('apartment-building-form');
+      if (form) {
+        const formData = new FormData(form);
+        updates.name = formData.get('name') || null;
+        updates.building_address = formData.get('building_address') || null;
+        updates.floors = formData.get('floors') ? parseInt(String(formData.get('floors')), 10) : null;
+        updates.vmk_date = formData.get('vmk_date') || null;
+        updates.violations_found = formData.get('violations_found') || null;
+        updates.violations_fixed = formData.get('violations_fixed') || null;
+        updates.prescription_deadline = formData.get('prescription_deadline') || null;
+        updates.intensified_control_until = formData.get('intensified_control_until') || null;
+        updates.intensified_control_check = formData.get('intensified_control_check') || null;
+        updates.status = formData.get('status') || null;
+        updates.notes = formData.get('notes') || null;
+      }
+
+      const { error } = isNew
+        ? await supabase.from('apartment_buildings').insert(updates)
+        : await supabase.from('apartment_buildings').update(updates).eq('id', id);
+      if (error) throw error;
+
+      setSaving(false);
+      navigate('/apartment-buildings');
+    } catch (err: any) {
+      setSaving(false);
+      setError(err.message || 'Ошибка сохранения');
+    }
+  };
+
+  const prescriptionDeadline = record.prescription_deadline
+    ? new Date(record.prescription_deadline)
+    : null;
+  const actDeadline = prescriptionDeadline
+    ? addWorkingDays(prescriptionDeadline, 10)
+    : null;
+  const isOverdueAct = actDeadline && new Date(actDeadline) < new Date();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <Link to="/apartment-buildings" className="flex items-center gap-2 text-sm text-red-600 hover:underline">
+          <ArrowLeft className="h-4 w-4" /> Назад к реестру
+        </Link>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded bg-red-50 text-red-700 text-sm border border-red-100">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <StatCard title="Адрес дома" value={record.building_address || '—'} icon={Landmark} />
+        <StatCard title="Этажность" value={record.floors ?? '—'} icon={Building2} />
+        <StatCard
+          title="ВМК (дата)"
+          value={formatDate(record.vmk_date)}
+          icon={Clock}
+        />
+        <StatCard
+          title="Статус акта"
+          value={record.prescription_deadline ? (isOverdueAct ? 'Просрочено' : 'В срок') : '—'}
+          icon={AlertTriangle}
+          color={isOverdueAct ? 'red' : 'green'}
+        />
+      </div>
+
+      <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="border-b border-gray-200 bg-gray-50 px-4 py-3">
+          <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+            <Edit className="h-4 w-4" /> Данные многоквартирного дома
+          </h2>
+        </div>
+
+        <form id="apartment-building-form" className="p-6 space-y-6" onSubmit={(e) => e.preventDefault()}>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Наименование, юр. адрес
+              </label>
+              <input
+                name="name"
+                defaultValue={record.name}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Адрес жилого дома
+              </label>
+              <input
+                name="building_address"
+                defaultValue={record.building_address}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Этажность
+              </label>
+              <input
+                type="number"
+                name="floors"
+                defaultValue={record.floors}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                ВМК (дата проведения)
+              </label>
+              <input
+                type="date"
+                name="vmk_date"
+                defaultValue={record.vmk_date}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Выявленные нарушения
+              </label>
+              <input
+                name="violations_found"
+                defaultValue={record.violations_found}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Устранённые нарушения
+              </label>
+              <input
+                name="violations_fixed"
+                defaultValue={record.violations_fixed}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Срок исполнения предписания
+              </label>
+              <input
+                type="date"
+                name="prescription_deadline"
+                defaultValue={record.prescription_deadline}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Усиленный контроль до
+              </label>
+              <input
+                type="date"
+                name="intensified_control_until"
+                defaultValue={record.intensified_control_until}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Статус
+              </label>
+              <input
+                name="status"
+                defaultValue={record.status}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-gray-500 uppercase">
+                Примечание
+              </label>
+              <textarea
+                name="notes"
+                rows={3}
+                defaultValue={record.notes}
+                className="input-field"
+              />
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-gray-200 flex gap-3">
+            <Button onClick={handleSave} loading={saving}>
+              <Save className="h-4 w-4 mr-2" /> Сохранить
+            </Button>
+            <Button
+              onClick={() => navigate('/apartment-buildings')}
+              variant="secondary"
+            >
+              Отмена
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      <div className="rounded-lg border border-gray-200 bg-amber-50 p-4">
+        <h3 className="text-xs font-semibold text-amber-800 uppercase mb-2">
+          Нормы Закона ПМР (ред. от 11.07.2026)
+        </h3>
+        <ul className="text-sm text-amber-700 space-y-1 list-disc list-inside">
+          <li>ст. 7: плановая проверка — до 1 месяца; внеплановая — до 15 рабочих дней.</li>
+          <li>ст. 10: акт плановой проверки — 10 раб. дней; акт внеплановой — 3 раб. дня.</li>
+          <li>ст. 8: усиленный режим контроля — до 3 мес. при неисполнении предписания; до 6 мес. при повторных нарушениях.</li>
+        </ul>
+      </div>
+    </div>
+  );
+}

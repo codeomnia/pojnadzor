@@ -1,0 +1,12 @@
+# SPA fallback for Cloudflare Pages
+# Все маршруты перенаправляются на index.html для работы React Router
+/    /index.html 200
+/dashboard /index.html 200
+/juridical-persons /index.html 200
+/juridical-persons/* /index.html 200
+/apartment-buildings /index.html 200
+/fires /index.html 200
+/ignitions /index.html 200
+/inspections /index.html 200
+/login /index.html 200
+/* /index.html 200
