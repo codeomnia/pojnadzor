@@ -6,9 +6,8 @@ import {
   StatCard,
   DepartmentFilter,
   ActDeadlineBadge,
-  formatDate,
-  DEPARTMENTS,
 } from '@/components/layout';
+import { formatDate, DEPARTMENTS } from '@/types';
 import { FileText, Search, Plus } from 'lucide-react';
 
 const COLUMNS = [

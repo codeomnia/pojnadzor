@@ -4,11 +4,8 @@ import {
   StatCard,
   DepartmentFilter,
   ActDeadlineBadge,
-  formatDate,
-  canSeeAllDepartments,
-  DEPARTMENTS,
 } from '@/components/layout';
-import { addWorkingDays } from '@/types';
+import { addWorkingDays, formatDate, canSeeAllDepartments, DEPARTMENTS } from '@/types';
 import {
   Calendar,
   AlertTriangle,

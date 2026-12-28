@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { StatCard, formatDate } from '@/components/layout';
+import { StatCard } from '@/components/layout';
+import { formatDate } from '@/types';
 import { Save, Edit, ArrowLeft, ShieldAlert, Clock, AlertTriangle } from 'lucide-react';
 
 export default function FireCard() {

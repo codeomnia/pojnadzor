@@ -4,9 +4,8 @@ import {
   StatCard,
   DepartmentFilter,
   StatusBadge,
-  formatDate,
-  DEPARTMENTS,
 } from '@/components/layout';
+import { formatDate, DEPARTMENTS } from '@/types';
 import {
   UserPlus,
   UserCheck,

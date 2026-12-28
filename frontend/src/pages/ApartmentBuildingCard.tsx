@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { StatCard, isOverdue } from '@/components/layout';
-import { addWorkingDays, formatDate } from '@/types';
+import { StatCard } from '@/components/layout';
+import { addWorkingDays, formatDate, isOverdue } from '@/types';
 import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle } from 'lucide-react';
 
 export default function ApartmentBuildingCard() {

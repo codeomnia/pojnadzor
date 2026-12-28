@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { StatCard, ActDeadlineBadge, formatDate } from '@/components/layout';
+import { StatCard, ActDeadlineBadge } from '@/components/layout';
+import { formatDate } from '@/types';
 import { addWorkingDays } from '@/types';
 import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2 } from 'lucide-react';
 

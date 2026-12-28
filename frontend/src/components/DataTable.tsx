@@ -7,7 +7,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ExportButton } from '@/components/ExportButton';
-import { StatusBadge, ActDeadlineBadge, formatDate } from '@/components/layout';
+import { StatusBadge, ActDeadlineBadge } from '@/components/layout';
+import { formatDate } from '@/types';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
