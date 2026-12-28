@@ -92,11 +92,12 @@ function RequireRole({
 }
 
 function AppShell() {
+  const { user } = useAuth();
   return (
     <div className="flex h-screen bg-gray-50">
       <Sidebar />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Navbar user={{ email: 'user@example.com' }} />
+      <div className="flex-1 flex flex-col overflow-hidden md:pl-64">
+        <Navbar user={{ email: user?.email ?? null }} />
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <Outlet />
         </main>
@@ -105,6 +106,46 @@ function AppShell() {
   );
 }
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Application render error:', error);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
+          <div className="max-w-lg w-full rounded-xl border border-red-200 bg-white p-6 shadow-sm">
+            <h1 className="text-lg font-semibold text-red-700">
+              Ошибка отображения приложения
+            </h1>
+            <p className="mt-2 text-sm text-gray-700 break-words">
+              {this.state.error.message}
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <AppErrorBoundary>
+      <RouterProvider router={router} />
+    </AppErrorBoundary>
+  );
 }

@@ -167,10 +167,19 @@ export function Navbar({ user }: { user: { email: string | null } }) {
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <div className="hidden md:flex items-center gap-1 text-xs text-gray-500">
-            <User className="h-4 w-4" />
-            <span>{user.email || 'Пользователь'}</span>
-          </div>
+          {user.email ? (
+            <div className="hidden md:flex items-center gap-1 text-xs text-gray-500">
+              <User className="h-4 w-4" />
+              <span>{user.email}</span>
+            </div>
+          ) : (
+            <Link
+              to="/login"
+              className="text-xs font-medium text-red-600 hover:text-red-700 border border-red-200 bg-red-50 px-3 py-1.5 rounded-md"
+            >
+              Войти
+            </Link>
+          )}
           {profile && profile.role && (
             <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded">
               {profile.role === 'head' ? 'Руководитель' : profile.role === 'admin' ? 'Админ' : 'Инспектор'}

@@ -7,7 +7,8 @@ import {
   DepartmentFilter,
   ActDeadlineBadge,
 } from '@/components/layout';
-import { formatDate, DEPARTMENTS } from '@/types';
+import { Button } from '@/components/ui/button';
+import { formatDate, DEPARTMENTS, type Department } from '@/types';
 import { FileText, Search, Plus, AlertTriangle } from 'lucide-react';
 
 const COLUMNS = [

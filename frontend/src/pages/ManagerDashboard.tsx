@@ -5,7 +5,7 @@ import {
   DepartmentFilter,
   ActDeadlineBadge,
 } from '@/components/layout';
-import { addWorkingDays, formatDate, canSeeAllDepartments, DEPARTMENTS } from '@/types';
+import { addWorkingDays, formatDate, canSeeAllDepartments, DEPARTMENTS, type Department } from '@/types';
 import {
   Calendar,
   AlertTriangle,

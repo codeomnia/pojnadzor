@@ -9,13 +9,19 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        loadProfile(session.user.id);
-      }
-      setLoading(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          loadProfile(session.user.id);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Auth session error:', err);
+        setLoading(false);
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
@@ -38,7 +44,8 @@ export function AuthProvider({ children }) {
   }
 
   async function signIn(email, password) {
-    await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
   }
 
   async function signUp(email, password, fullName, department, role = 'inspector') {
@@ -76,6 +83,7 @@ export function AuthProvider({ children }) {
     signIn,
     signUp,
     signOut,
+    logout: signOut,
     updateProfile,
   };
 

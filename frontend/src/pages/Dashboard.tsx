@@ -15,7 +15,7 @@ import {
   CheckCircle2,
   FileText,
 } from 'lucide-react';
-import { formatDate, DEPARTMENTS } from '@/types';
+import { formatDate, DEPARTMENTS, type Department } from '@/types';
 
 interface DashboardStats {
   juridical: number;
@@ -43,91 +43,48 @@ export function Dashboard() {
   }, [deptFilter]);
 
   async function loadStats() {
-    const filter = deptFilter === 'Все' ? '' : deptFilter;
-    const baseQuery = (table: string) =>
-      supabase.from(table).select('id', { count: 'exact', head: true });
+    setLoading(true);
+    try {
+      const filter = deptFilter === 'Все' ? '' : deptFilter;
+      const today = new Date().toISOString().split('T')[0];
+      const warnFrom = new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0];
+      const warnTo = new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0];
 
-    const queries: Promise<{ count: number | null; error: any }>[] = [
-      baseQuery('juridical_persons'),
-      baseQuery('apartment_buildings'),
-      baseQuery('fires'),
-      baseQuery('ignitions'),
-      supabase
-        .from('juridical_persons')
-        .select('prescription_deadline', { count: 'exact', head: true })
-        .lt('prescription_deadline', new Date().toISOString().split('T')[0]),
-      supabase
-        .from('juridical_persons')
-        .select('prescription_deadline', { count: 'exact', head: true })
-        .gte(
-          'prescription_deadline',
-          new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0]
-        )
-        .lte(
-          'prescription_deadline',
-          new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0]
+      const withDept = (query: any) => (filter ? query.eq('department', filter) : query);
+
+      const [jRes, aRes, fRes, iRes, overdueRes, warningRes] = await Promise.all([
+        withDept(supabase.from('juridical_persons').select('id', { count: 'exact', head: true })),
+        withDept(supabase.from('apartment_buildings').select('id', { count: 'exact', head: true })),
+        withDept(supabase.from('fires').select('id', { count: 'exact', head: true })),
+        withDept(supabase.from('ignitions').select('id', { count: 'exact', head: true })),
+        withDept(
+          supabase
+            .from('juridical_persons')
+            .select('id', { count: 'exact', head: true })
+            .lt('prescription_deadline', today)
         ),
-    ];
+        withDept(
+          supabase
+            .from('juridical_persons')
+            .select('id', { count: 'exact', head: true })
+            .gte('prescription_deadline', warnFrom)
+            .lte('prescription_deadline', warnTo)
+        ),
+      ]);
 
-    if (filter) {
-      queries.forEach((q, i) => {
-        // re-run with filter for first 6 queries
+      setStats({
+        juridical: jRes.count ?? 0,
+        apartment: aRes.count ?? 0,
+        fires: fRes.count ?? 0,
+        ignitions: iRes.count ?? 0,
+        overdueActs: overdueRes.count ?? 0,
+        warningActs: warningRes.count ?? 0,
       });
+    } catch (err) {
+      console.error('Ошибка загрузки статистики:', err);
+    } finally {
+      setLoading(false);
     }
-
-    // Run per-table with department filter when needed
-    const [
-      jRes,
-      aRes,
-      fRes,
-      iRes,
-      overdueRes,
-      warningRes,
-    ] = await Promise.all([
-      supabase
-        .from('juridical_persons')
-        .select('id', { count: 'exact', head: true })
-        .maybeFilter('department', 'eq', filter || undefined),
-      supabase
-        .from('apartment_buildings')
-        .select('id', { count: 'exact', head: true })
-        .maybeFilter('department', 'eq', filter || undefined),
-      supabase
-        .from('fires')
-        .select('id', { count: 'exact', head: true })
-        .maybeFilter('department', 'eq', filter || undefined),
-      supabase
-        .from('ignitions')
-        .select('id', { count: 'exact', head: true })
-        .maybeFilter('department', 'eq', filter || undefined),
-      supabase
-        .from('juridical_persons')
-        .select('id', { count: 'exact', head: true })
-        .lt('prescription_deadline', new Date().toISOString().split('T')[0])
-        .maybeFilter('department', 'eq', filter || undefined),
-      supabase
-        .from('juridical_persons')
-        .select('id', { count: 'exact', head: true })
-        .gte(
-          'prescription_deadline',
-          new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0]
-        )
-        .lte(
-          'prescription_deadline',
-          new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0]
-        )
-        .maybeFilter('department', 'eq', filter || undefined),
-    ]);
-
-    setStats({
-      juridical: jRes.count ?? 0,
-      apartment: aRes.count ?? 0,
-      fires: fRes.count ?? 0,
-      ignitions: iRes.count ?? 0,
-      overdueActs: overdueRes.count ?? 0,
-      warningActs: warningRes.count ?? 0,
-    });
-    setLoading(false);
   }
 
   if (loading) {
