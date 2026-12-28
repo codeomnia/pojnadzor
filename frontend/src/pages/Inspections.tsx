@@ -7,9 +7,9 @@ import {
   ActDeadlineBadge,
   StatusBadge,
   formatDate,
-  addWorkingDays,
   DEPARTMENTS,
 } from '@/components/layout';
+import { addWorkingDays } from '@/types';
 import {
   Calendar,
   AlertTriangle,
