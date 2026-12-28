@@ -8,7 +8,7 @@ import {
   ActDeadlineBadge,
 } from '@/components/layout';
 import { formatDate, DEPARTMENTS } from '@/types';
-import { FileText, Search, Plus } from 'lucide-react';
+import { FileText, Search, Plus, AlertTriangle } from 'lucide-react';
 
 const COLUMNS = [
   { key: 'row_index', label: '№ п/п' },
