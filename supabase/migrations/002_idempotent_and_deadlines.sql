@@ -22,7 +22,7 @@ CREATE POLICY "holidays_read_all" ON holidays FOR SELECT USING (true);
 CREATE OR REPLACE FUNCTION add_working_days(start_date DATE, days INTEGER)
 RETURNS DATE
 LANGUAGE plpgsql
-IMMUTABLE
+STABLE
 AS $$
 DECLARE
   result DATE := start_date;
@@ -102,7 +102,7 @@ WHERE prescription_deadline IS NOT NULL;
 COMMENT ON VIEW v_inspection_deadlines IS 'Унифицированные сроки проверок и актов по Закону ПМР';
 
 -- ============================================================
--- Индексы на представление (через базовые таблицы уже есть)
--- Дополнительный индекс для быстрого поиска просрочки
+-- Индексы для быстрого поиска просрочки на базовых таблицах
 -- ============================================================
-CREATE INDEX IF NOT EXISTS idx_v_deadlines_overdue ON v_inspection_deadlines(act_deadline);
+CREATE INDEX IF NOT EXISTS idx_jp_prescription_deadline ON juridical_persons(prescription_deadline);
+CREATE INDEX IF NOT EXISTS idx_ab_prescription_deadline ON apartment_buildings(prescription_deadline);

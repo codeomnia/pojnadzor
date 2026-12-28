@@ -81,13 +81,28 @@ function parseControlCaseNumber(raw) {
 
 function toDate(value) {
   if (value == null) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
   const s = String(value).trim();
   if (!s) return null;
   const n = Number(s);
   if (!Number.isNaN(n) && n > 30000 && n < 60000) {
     return new Date((n - 25569) * 86400 * 1000).toISOString().slice(0, 10);
   }
-  return s;
+  // ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // DD.MM.YYYY или DD.MM.YY (часто встречается в выгрузках ПМР/РФ)
+  const dmy = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, '0');
+    const month = dmy[2].padStart(2, '0');
+    const year = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+    const iso = `${year}-${month}-${day}`;
+    const parsed = new Date(iso);
+    return Number.isNaN(parsed.getTime()) ? null : iso;
+  }
+  return null;
 }
 
 function toInt(value) {
@@ -112,23 +127,53 @@ function rowHasData(row) {
 
 async function upsertRecords(table, records) {
   if (records.length === 0) return 0;
-  const { error } = await supabase
-    .from(table)
-    .upsert(records, { onConflict: 'department,row_index' });
-  if (error) throw error;
+  const CHUNK_SIZE = 500;
+  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
+    const chunk = records.slice(i, i + CHUNK_SIZE);
+    const { error } = await supabase
+      .from(table)
+      .upsert(chunk, { onConflict: 'department,row_index' });
+    if (error) throw error;
+  }
   return records.length;
 }
 
+async function ensureZonesMap(zoneNumbers) {
+  const unique = [...new Set(zoneNumbers.filter((z) => Number.isInteger(z) && z > 0))];
+  if (unique.length === 0) return new Map();
+
+  const { error: upsertErr } = await supabase
+    .from('zones')
+    .upsert(
+      unique.map((zone_number) => ({ zone_number, name: `Зона ${zone_number}` })),
+      { onConflict: 'zone_number', ignoreDuplicates: true }
+    );
+  if (upsertErr) throw upsertErr;
+
+  const { data, error: selectErr } = await supabase
+    .from('zones')
+    .select('id, zone_number')
+    .in('zone_number', unique);
+  if (selectErr) throw selectErr;
+
+  return new Map((data ?? []).map((z) => [z.zone_number, z.id]));
+}
+
 async function importJuridicalPersons(rows, headers, department) {
-  const records = rows.map((r, i) => {
+  const parsedRows = rows.map((r) => {
     const get = (name) => {
       const idx = headers.indexOf(name);
       return idx >= 0 ? r[idx] : null;
     };
+    return {
+      get,
+      parsed: parseControlCaseNumber(get('Номер контрольно наблюдательного дела')),
+    };
+  });
 
-    const rawCase = get('Номер контрольно наблюдательного дела');
-    const parsed = parseControlCaseNumber(rawCase);
+  const zonesMap = await ensureZonesMap(parsedRows.map((x) => x.parsed.zone));
 
+  const records = parsedRows.map(({ get, parsed }, i) => {
     return {
       department,
       row_index: i + 1,
@@ -142,6 +187,7 @@ async function importJuridicalPersons(rows, headers, department) {
       control_case_raw: parsed.raw,
       control_case_zone: parsed.zone,
       control_case_number: parsed.caseNumber,
+      zone_id: parsed.zone ? (zonesMap.get(parsed.zone) ?? null) : null,
       plan_event_date: toDate(get('Плановое мероприятие по контролю (дата проведения)')),
       prescription_deadline: toDate(get('Срок исполнения предписания (дата)')),
       unscheduled_prescription_check: toDate(

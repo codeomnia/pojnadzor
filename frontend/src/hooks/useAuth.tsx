@@ -48,17 +48,19 @@ export function AuthProvider({ children }) {
     if (error) throw error;
   }
 
-  async function signUp(email, password, fullName, department, role = 'inspector') {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+  async function signUp(email, password, fullName, department) {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: fullName,
+          department,
+        },
+      },
+    });
     if (error) throw error;
-    if (data.user) {
-      await supabase.from('profiles').insert({
-        id: data.user.id,
-        full_name: fullName,
-        department,
-        role,
-      });
-    }
+    return data;
   }
 
   async function signOut() {
