@@ -1,13 +1,11 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+﻿import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-type Profile = any;
+const AuthContext = createContext(undefined);
 
-const AuthContext = createContext<any>(undefined);
-
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<{ email: string | null } | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -30,7 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => authListener.subscription.unsubscribe();
   }, []);
 
-  async function loadProfile(userId: string) {
+  async function loadProfile(userId) {
     const { data } = await supabase
       .from('profiles')
       .select('*')
@@ -39,11 +37,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(data ?? null);
   }
 
-  async function signIn(email: string, password: string) {
+  async function signIn(email, password) {
     await supabase.auth.signInWithPassword({ email, password });
   }
 
-  async function signUp(email: string, password: string, fullName: string, department: string, role: string = 'inspector') {
+  async function signUp(email, password, fullName, department, role = 'inspector') {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) throw error;
     if (data.user) {
@@ -61,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
   }
 
-  async function updateProfile(updates: Partial<Profile>) {
+  async function updateProfile(updates) {
     if (!profile) return;
     const { error } = await supabase
       .from('profiles')
@@ -71,8 +69,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile({ ...profile, ...updates });
   }
 
+  const ctxValue = {
+    user,
+    profile,
+    loading,
+    signIn,
+    signUp,
+    signOut,
+    updateProfile,
+  };
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, updateProfile }}>
+    <AuthContext.Provider value={ctxValue}>
       {children}
     </AuthContext.Provider>
   );
