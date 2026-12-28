@@ -1,7 +1,6 @@
 # Security headers for Cloudflare Pages
 
-"/*":
-  headers:
-    X-Content-Type-Options: "nosniff"
-    X-Frame-Options: "DENY"
-    Referrer-Policy: "strict-origin-when-cross-origin"
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
