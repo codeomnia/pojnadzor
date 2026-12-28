@@ -6,9 +6,9 @@
   "scripts": {
     "import": "node scripts/import-xlsx.mjs",
     "notify": "node scripts/notify-deadlines.mjs",
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend install && npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.40.0",
