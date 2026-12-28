@@ -81,8 +81,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile({ ...profile, ...updates });
   }
 
+  const value = {
+    user,
+    profile,
+    loading,
+    signIn,
+    signUp,
+    signOut,
+    updateProfile,
+  };
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, updateProfile }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
