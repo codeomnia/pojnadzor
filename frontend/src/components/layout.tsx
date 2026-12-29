@@ -224,7 +224,7 @@ export function StatCard({
   title: string;
   value: string | number;
   subtitle?: string;
-  icon: React.ElementType;
+  icon?: React.ElementType;
   color?: 'blue' | 'red' | 'green' | 'yellow' | 'gray';
 }) {
   const colorMap: Record<string, string> = {
@@ -243,7 +243,7 @@ export function StatCard({
           {subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
         </div>
         <div className={`w-8 h-8 rounded flex items-center justify-center ${colorMap[color]}`}>
-          <Icon className="h-5 w-5" />
+          {Icon ? <Icon className="h-5 w-5" /> : null}
         </div>
       </div>
     </div>

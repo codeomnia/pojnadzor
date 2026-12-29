@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { formatDateTime } from '@/types';
-import { ShieldAlert, FileText, Plus } from 'lucide-react';
+import { ShieldAlert, FileText, Plus, Users, AlertTriangle } from 'lucide-react';
 import { Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
@@ -73,6 +73,7 @@ export function FiresPage() {
         <StatCard
           title="С пострадавшими"
           value={filtered.filter((d) => d.injured || d.deceased).length}
+          icon={Users}
           color="red"
         />
       </div>

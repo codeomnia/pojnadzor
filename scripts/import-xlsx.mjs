@@ -8,7 +8,8 @@
  * Ключ сервисной роли НЕ попадает во фронтенд.
  */
 
-import * as XLSX from 'xlsx';
+import * as XLSXns from 'xlsx';
+const XLSX = XLSXns.default ?? XLSXns;
 import { createClient } from '@supabase/supabase-js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -99,8 +100,45 @@ function toDate(value) {
     const month = dmy[2].padStart(2, '0');
     const year = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
     const iso = `${year}-${month}-${day}`;
-    const parsed = new Date(iso);
-    return Number.isNaN(parsed.getTime()) ? null : iso;
+    const y = Number(year);
+    const mo = Number(month);
+    const da = Number(day);
+    const parsed = new Date(Date.UTC(y, mo - 1, da));
+    const valid =
+      parsed.getUTCFullYear() === y &&
+      parsed.getUTCMonth() === mo - 1 &&
+      parsed.getUTCDate() === da;
+    return valid ? iso : null;
+  }
+  return null;
+}
+
+/** Приводит значение времени к формату HH:MM:SS (TIME в PostgreSQL). */
+function toTime(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(11, 19);
+  }
+  if (typeof value === 'number' && value >= 0 && value < 1) {
+    const total = Math.round(value * 86400);
+    const h = Math.floor(total / 3600) % 24;
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':');
+  }
+  const s = String(value).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) {
+    return [m[1], m[2], m[3] || '00'].map((n) => String(n).padStart(2, '0')).join(':');
+  }
+  // «12 час. 45 мин.», «12 ч 45 мин», «12 часов 45 минут»
+  const hPart = s.match(/(\d{1,2})\s*(?:час|ч)/i);
+  if (hPart) {
+    const minPart = s.match(/(\d{1,2})\s*мин/i);
+    const h = Math.min(23, parseInt(hPart[1], 10));
+    const mi = minPart ? Math.min(59, parseInt(minPart[1], 10)) : 0;
+    return [h, mi, 0].map((n) => String(n).padStart(2, '0')).join(':');
   }
   return null;
 }
@@ -212,7 +250,14 @@ async function importJuridicalPersons(rows, headers, department) {
     };
   });
 
-  return upsertRecords('juridical_persons', records);
+  const meaningful = records.filter(
+    (r) =>
+      r.name || r.object_name || r.control_case_raw || r.plan_event_date ||
+      r.prescription_deadline || r.unscheduled_prescription_check || r.work_suspension_date ||
+      r.intensified_control_until || r.intensified_control_check || r.admin_measures ||
+      r.notes || r.status
+  );
+  return upsertRecords('juridical_persons', meaningful);
 }
 
 async function importApartmentBuildings(rows, headers, department) {
@@ -242,7 +287,13 @@ async function importApartmentBuildings(rows, headers, department) {
     };
   });
 
-  return upsertRecords('apartment_buildings', records);
+  const meaningful = records.filter(
+    (r) =>
+      r.name || r.building_address || r.floors != null || r.vmk_date ||
+      r.violations_found || r.violations_fixed || r.prescription_deadline ||
+      r.intensified_control_until || r.intensified_control_check || r.status || r.notes
+  );
+  return upsertRecords('apartment_buildings', meaningful);
 }
 
 async function importFires(rows, headers, department) {
@@ -256,7 +307,7 @@ async function importFires(rows, headers, department) {
       row_index: i + 1,
       fire_card_number: get('№ карточки, отметка о включении случая в госстат. отчетность (№3 из карточки)') || null,
       fire_date: toDate(get('Дата возникновения пожара (№4)')),
-      fire_time: String(get('Время обнаружения пожара (№44)') || '').trim() || null,
+      fire_time: toTime(get('Время обнаружения пожара (№44)')),
       settlement: get('Населенный пункт (№1)') || null,
       address: get('Адрес (информация выводится с самого верхнего поля карточки учета пожаров)') || null,
       owner: get('Собственник (наименование юридического лица, Ф.И.О. физического лица)') || null,
@@ -276,7 +327,13 @@ async function importFires(rows, headers, department) {
     };
   });
 
-  return upsertRecords('fires', records);
+  const meaningful = records.filter(
+    (r) =>
+      r.fire_card_number || r.fire_date || r.settlement || r.address || r.owner ||
+      r.object || r.cause || r.guilty_person || r.damage_amount != null ||
+      r.injured || r.deceased || r.decision || r.measures || r.notes
+  );
+  return upsertRecords('fires', meaningful);
 }
 
 async function importIgnitions(rows, headers, department) {
@@ -301,7 +358,12 @@ async function importIgnitions(rows, headers, department) {
     };
   });
 
-  return upsertRecords('ignitions', records);
+  const meaningful = records.filter(
+    (r) =>
+      r.ignition_date || r.settlement || r.address || r.owner || r.object ||
+      r.area_sqm != null || r.cause || r.guilty_person || r.decision || r.notes
+  );
+  return upsertRecords('ignitions', meaningful);
 }
 
 /* ------------------------------------------------------------------ */

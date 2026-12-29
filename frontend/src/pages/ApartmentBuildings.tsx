@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { formatDate } from '@/types';
-import { FileText, Building2, Plus } from 'lucide-react';
+import { FileText, Building2, Plus, AlertTriangle, Clock } from 'lucide-react';
 import { Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
@@ -65,11 +65,13 @@ export function ApartmentBuildingsPage() {
         <StatCard
           title="На усиленном контроле"
           value={filtered.filter((d) => d.intensified_control_until).length}
+          icon={Clock}
           color="yellow"
         />
         <StatCard
           title="Просроченные предписания"
           value={filtered.filter((d) => d.prescription_deadline && new Date(d.prescription_deadline) < new Date()).length}
+          icon={AlertTriangle}
           color="red"
         />
       </div>

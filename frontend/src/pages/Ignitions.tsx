@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { formatDate } from '@/types';
-import { AlertTriangle, FileText, Plus } from 'lucide-react';
+import { AlertTriangle, FileText, Plus, Users } from 'lucide-react';
 import { Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
@@ -71,6 +71,8 @@ export function IgnitionsPage() {
         <StatCard
           title="С виновным лицом"
           value={filtered.filter((d) => d.guilty_person).length}
+          icon={Users}
+          color="green"
         />
       </div>
 
