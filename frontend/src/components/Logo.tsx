@@ -45,19 +45,12 @@ export function Logo({
   return (
     <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       <LogoMark className={compact ? 'h-8 w-8' : 'h-9 w-9 drop-shadow-[0_4px_10px_rgba(225,29,72,0.35)]'} />
-      <span className="flex flex-col leading-none">
-        <span
-          className={`font-display font-extrabold tracking-[-0.03em] text-ink-900 dark:text-white ${
-            compact ? 'text-[17px]' : 'text-[20px] sm:text-[21px]'
-          }`}
-        >
-          Пож<span className="text-gradient">Надзор</span>
-        </span>
-        {!compact && (
-          <span className="mt-1 hidden text-[9.5px] font-semibold uppercase tracking-[0.18em] text-ink-400 dark:text-ink-500 sm:block">
-            ГПН · МВД ПМР
-          </span>
-        )}
+      <span
+        className={`font-display font-extrabold leading-none tracking-[-0.03em] text-ink-900 dark:text-white ${
+          compact ? 'text-[17px]' : 'text-[20px] sm:text-[21px]'
+        }`}
+      >
+        Пож<span className="text-gradient">Надзор</span>
       </span>
     </span>
   );
