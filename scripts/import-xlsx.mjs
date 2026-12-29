@@ -41,6 +41,21 @@ const FILES = [
 
 const TARGET_SHEETS = new Set(['Юр. лица', 'Многоэтажки', 'Пожары', 'Возгорания']);
 
+// Номера зон, реально встретившиеся в колонке КНД за текущий запуск импорта.
+const usedZoneNumbers = new Set();
+
+/**
+ * Возвращает каноническое имя целевого листа.
+ * В файле СВПЧ-2 лист с юр. лицами называется «Юр.  » (слово «лица» потеряно),
+ * поэтому дополнительно принимаем «Юр.» / «Юр».
+ */
+function resolveTargetSheet(sheetName) {
+  const t = String(sheetName ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  if (TARGET_SHEETS.has(t)) return t;
+  if (/^Юр\.?$/.test(t)) return 'Юр. лица';
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Вспомогательные функции                                            */
 /* ------------------------------------------------------------------ */
@@ -51,33 +66,59 @@ function cleanHeader(h) {
 
 /**
  * Парсит «Номер контрольно наблюдательного дела».
- * Примеры: «1.123», «2/45», '3\\78', '4.12.456'.
- * Первая часть до разделителя (точка / прямой / обратный слэш) = номер зоны инспектора.
- * Остальное = номер дела.
+ *
+ * В выгрузках встречаются разные форматы:
+ *   «5\6», «4/64», «3.78»     — зона\номер дела (первая часть = зона инспектора);
+ *   «№ 11-1», «18-84»          — зона-номер дела (СВПЧ-8), знак «№» отбрасывается;
+ *   «1/10-1»                   — зона 1, дело «10-1» (дефис внутри номера дела);
+ *   «363», «20»                — только номер дела, зона в файле не указана;
+ *   «н/д», «-»                 — данных нет.
+ *
+ * Если разделителя нет (или первая часть не число), зона = null:
+ * одинокое число — это номер дела, а не зона.
  */
 function parseControlCaseNumber(raw) {
   if (raw == null) return { raw: null, zone: null, caseNumber: null };
   const s = String(raw).replace(/\u00a0/g, ' ').trim();
   if (!s) return { raw: null, zone: null, caseNumber: null };
 
-  const sepIdx = s.search(/[.\/\\]/);
-  if (sepIdx === -1) {
-    const asInt = parseInt(s, 10);
-    return {
-      raw: s,
-      zone: Number.isNaN(asInt) ? null : asInt,
-      caseNumber: null,
-    };
+  const cleaned = s.replace(/^№\s*/, '').trim();
+
+  const m = cleaned.match(/^(\d+)\s*[.\/\\-]\s*(.+)$/);
+  if (m) {
+    const zone = parseInt(m[1], 10);
+    let num = m[2].trim();
+    if (/^\d+$/.test(num)) num = num.replace(/^0+(?=\d)/, '');
+    if (!/\d/.test(num)) return { raw: s, zone: null, caseNumber: null };
+    return { raw: s, zone: zone > 0 ? zone : null, caseNumber: num };
   }
 
-  const zonePart = s.slice(0, sepIdx).trim();
-  const casePart = s.slice(sepIdx + 1).trim();
+  // Без разделителя: «363», «384 а», «352 (701)» — номер дела без зоны.
+  // Маркеры отсутствия данных («н/д», «-») номером не считаются.
+  if (/^\d/.test(cleaned)) {
+    return { raw: s, zone: null, caseNumber: cleaned };
+  }
 
-  return {
-    raw: s,
-    zone: parseInt(zonePart, 10) || null,
-    caseNumber: casePart || null,
-  };
+  return { raw: s, zone: null, caseNumber: null };
+}
+
+/**
+ * Excel автоматически превращает «11/8» или «15-1» в дату (11 августа / 15 января).
+ * Восстанавливаем исходный текст по формату ячейки: «11/8» (d/m) или «15-1» (d-m),
+ * чтобы зона и номер дела не потерялись.
+ */
+function kndValueFromCell(cell) {
+  if (!cell || cell.v == null || cell.v === '') return null;
+  const fmt = String(cell.z || '');
+  const isDateNumber = cell.t === 'n' && cell.v > 30000 && /[dy]/i.test(fmt);
+  if (!isDateNumber) return cell.v;
+  if (cell.w) return cell.w;
+  const d = new Date(Date.UTC(1899, 11, 30) + cell.v * 86400000);
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = /dd/i.test(fmt) ? day : String(d.getUTCDate());
+  const mm = /mm/i.test(fmt) ? month : String(d.getUTCMonth() + 1);
+  return `${dd}${fmt.includes('-') ? '-' : '/'}${mm}`;
 }
 
 function toDate(value) {
@@ -178,6 +219,7 @@ async function upsertRecords(table, records) {
 
 async function ensureZonesMap(zoneNumbers) {
   const unique = [...new Set(zoneNumbers.filter((z) => Number.isInteger(z) && z > 0))];
+  for (const z of unique) usedZoneNumbers.add(z);
   if (unique.length === 0) return new Map();
 
   const { error: upsertErr } = await supabase
@@ -197,15 +239,53 @@ async function ensureZonesMap(zoneNumbers) {
   return new Map((data ?? []).map((z) => [z.zone_number, z.id]));
 }
 
-async function importJuridicalPersons(rows, headers, department) {
-  const parsedRows = rows.map((r) => {
+/**
+ * Удаляет из справочника zones записи, которые не используются ни в одном
+ * реестре и не назначены пользователям (раньше туда попадали номера дел и
+ * даты Excel из колонки КНД).
+ */
+async function pruneUnusedZones() {
+  const { data: zones, error } = await supabase.from('zones').select('id, zone_number');
+  if (error) throw error;
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('zone_id')
+    .not('zone_id', 'is', null);
+  const keepIds = new Set((profiles ?? []).map((p) => p.zone_id));
+  const toDelete = (zones ?? [])
+    .filter((z) => !usedZoneNumbers.has(z.zone_number) && !keepIds.has(z.id))
+    .map((z) => z.id);
+  if (toDelete.length === 0) return 0;
+
+  let removed = 0;
+  for (let i = 0; i < toDelete.length; i += 100) {
+    const chunk = toDelete.slice(i, i + 100);
+    const { error: delErr } = await supabase.from('zones').delete().in('id', chunk);
+    if (delErr) {
+      console.warn('[WARN] Не удалось удалить неиспользуемые зоны:', delErr.message);
+      return removed;
+    }
+    removed += chunk.length;
+  }
+  return removed;
+}
+
+async function importJuridicalPersons(rows, headers, department, sheetMeta = null) {
+  const kndIdx = headers.indexOf('Номер контрольно наблюдательного дела');
+  const parsedRows = rows.map((r, i) => {
     const get = (name) => {
       const idx = headers.indexOf(name);
       return idx >= 0 ? r[idx] : null;
     };
+    let kndValue = get('Номер контрольно наблюдательного дела');
+    // Для дат Excel берём исходный текст из самой ячейки («11/8» вместо 44784).
+    if (sheetMeta && kndIdx >= 0) {
+      const cell = sheetMeta.worksheet[XLSX.utils.encode_cell({ c: kndIdx, r: sheetMeta.rowNumbers[i] })];
+      if (cell && cell.v != null && cell.v !== '') kndValue = kndValueFromCell(cell);
+    }
     return {
       get,
-      parsed: parseControlCaseNumber(get('Номер контрольно наблюдательного дела')),
+      parsed: parseControlCaseNumber(kndValue),
     };
   });
 
@@ -377,15 +457,16 @@ async function importFile(filePath, department) {
   }
 
   console.log(`\n[INFO] Файл: ${filePath}`);
-  const workbook = XLSX.readFile(filePath);
+  // cellNF: true — нужен числовой формат ячеек (чтобы отличить даты Excel в колонке КНД)
+  const workbook = XLSX.readFile(filePath, { cellNF: true });
 
   let totalImported = 0;
   let totalUpdated = 0;
 
   for (const sheetName of workbook.SheetNames) {
-    const trimmed = sheetName.trim();
+    const target = resolveTargetSheet(sheetName);
 
-    if (!TARGET_SHEETS.has(trimmed)) {
+    if (!target) {
       console.log(`  [SKIP] Лист "${sheetName}" не в целевом списке`);
       continue;
     }
@@ -400,14 +481,26 @@ async function importFile(filePath, department) {
 
     const rawHeaders = raw[0];
     const headers = rawHeaders.map(cleanHeader);
-    const dataRows = raw.slice(1).filter(rowHasData);
+    const dataRows = [];
+    const dataRowNumbers = [];
+    for (let i = 1; i < raw.length; i++) {
+      if (rowHasData(raw[i])) {
+        dataRows.push(raw[i]);
+        dataRowNumbers.push(i);
+      }
+    }
 
-    console.log(`  [IMPORT] "${sheetName}" — строк данных: ${dataRows.length}`);
+    console.log(
+      `  [IMPORT] "${sheetName}"${target !== sheetName.trim() ? ` → "${target}"` : ''} — строк данных: ${dataRows.length}`
+    );
 
     let count = 0;
-    switch (trimmed) {
+    switch (target) {
       case 'Юр. лица':
-        count = await importJuridicalPersons(dataRows, headers, department);
+        count = await importJuridicalPersons(dataRows, headers, department, {
+          worksheet,
+          rowNumbers: dataRowNumbers,
+        });
         break;
       case 'Многоэтажки':
         count = await importApartmentBuildings(dataRows, headers, department);
@@ -441,7 +534,9 @@ async function main() {
     totalRows += res.imported;
   }
 
+  const pruned = await pruneUnusedZones();
   console.log(`\n[DONE] Обработано файлов: ${totalFiles}, строк: ${totalRows}`);
+  console.log(`[DONE] Справочник зон: используется ${usedZoneNumbers.size}, удалено лишних: ${pruned}`);
 }
 
 main().catch((err) => {
