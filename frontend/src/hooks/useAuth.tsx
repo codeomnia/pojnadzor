@@ -9,38 +9,74 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     supabase.auth
       .getSession()
-      .then(({ data: { session } }) => {
+      .then(async ({ data: { session } }) => {
+        if (!active) return;
         setUser(session?.user ?? null);
         if (session?.user) {
-          loadProfile(session.user.id);
+          await loadProfile(session.user.id);
         }
-        setLoading(false);
+        if (active) setLoading(false);
       })
       .catch((err) => {
         console.error('Auth session error:', err);
-        setLoading(false);
+        if (active) setLoading(false);
       });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      if (event === 'SIGNED_IN' && session?.user) {
-        loadProfile(session.user.id);
-      } else if (event === 'SIGNED_OUT') {
+      if (event === 'SIGNED_OUT' || !session) {
+        setUser(null);
         setProfile(null);
+        return;
+      }
+      setUser(session.user);
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+        loadProfile(session.user.id);
       }
     });
-    return () => authListener.subscription.unsubscribe();
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
   async function loadProfile(userId) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', userId)
+      .maybeSingle();
+    if (error) {
+      console.error('Profile load error:', error);
+      return;
+    }
+    if (data) {
+      setProfile(data);
+      return;
+    }
+    // Профиль не создался триггером — создаём минимальный сами
+    const { data: userData } = await supabase.auth.getUser();
+    const u = userData?.user;
+    const fallback = {
+      id: userId,
+      email: u?.email ?? null,
+      full_name: u?.user_metadata?.full_name ?? u?.email?.split('@')[0] ?? '',
+      department: u?.user_metadata?.department ?? 'ОВПП Днестровск',
+      role: 'inspector',
+    };
+    const { data: created, error: insertError } = await supabase
+      .from('profiles')
+      .insert(fallback)
+      .select()
       .single();
-    setProfile(data ?? null);
+    if (insertError) {
+      console.error('Profile create error:', insertError);
+      return;
+    }
+    setProfile(created);
   }
 
   async function signIn(email, password) {

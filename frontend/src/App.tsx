@@ -1,4 +1,4 @@
-import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Navigate } from 'react-router-dom';
 import React from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { LoginPage } from '@/pages/Login';
@@ -22,49 +22,75 @@ const router = createBrowserRouter([
     path: '/',
     element: (
       <AuthProvider>
-        <AppShell />
+        <Outlet />
       </AuthProvider>
     ),
     children: [
-      { index: true, element: <Dashboard /> },
       { path: 'login', element: <LoginPage /> },
-      { path: 'dashboard', element: <Dashboard /> },
-      { path: 'juridical-persons', element: <JuridicalPersonsPage /> },
-      { path: 'juridical-persons/new', element: <InspectionCard /> },
-      { path: 'juridical-persons/:id', element: <InspectionCard /> },
-      { path: 'apartment-buildings', element: <ApartmentBuildingsPage /> },
-      { path: 'apartment-buildings/new', element: <ApartmentBuildingCard /> },
-      { path: 'apartment-buildings/:id', element: <ApartmentBuildingCard /> },
-      { path: 'fires', element: <FiresPage /> },
-      { path: 'fires/new', element: <FireCard /> },
-      { path: 'fires/:id', element: <FireCard /> },
-      { path: 'ignitions', element: <IgnitionsPage /> },
-      { path: 'ignitions/new', element: <IgnitionCard /> },
-      { path: 'ignitions/:id', element: <IgnitionCard /> },
-      { path: 'inspections', element: <InspectionsPage /> },
       {
-        path: 'manager-dashboard',
         element: (
-          <RequireRole allowedRoles={['head', 'admin']}>
-            <ManagerDashboardPage />
-          </RequireRole>
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
         ),
-      },
-      {
-        path: 'telegram-settings',
-        element: <TelegramSettingsPage />,
-      },
-      {
-        path: 'user-management',
-        element: (
-          <RequireRole allowedRoles={['head', 'admin']}>
-            <UserManagementPage />
-          </RequireRole>
-        ),
+        children: [
+          { index: true, element: <Navigate to="/dashboard" replace /> },
+          { path: 'dashboard', element: <Dashboard /> },
+          { path: 'juridical-persons', element: <JuridicalPersonsPage /> },
+          { path: 'juridical-persons/new', element: <InspectionCard /> },
+          { path: 'juridical-persons/:id', element: <InspectionCard /> },
+          { path: 'apartment-buildings', element: <ApartmentBuildingsPage /> },
+          { path: 'apartment-buildings/new', element: <ApartmentBuildingCard /> },
+          { path: 'apartment-buildings/:id', element: <ApartmentBuildingCard /> },
+          { path: 'fires', element: <FiresPage /> },
+          { path: 'fires/new', element: <FireCard /> },
+          { path: 'fires/:id', element: <FireCard /> },
+          { path: 'ignitions', element: <IgnitionsPage /> },
+          { path: 'ignitions/new', element: <IgnitionCard /> },
+          { path: 'ignitions/:id', element: <IgnitionCard /> },
+          { path: 'inspections', element: <InspectionsPage /> },
+          {
+            path: 'manager-dashboard',
+            element: (
+              <RequireRole allowedRoles={['head', 'admin']}>
+                <ManagerDashboardPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'telegram-settings',
+            element: (
+              <RequireRole allowedRoles={['head', 'admin']}>
+                <TelegramSettingsPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'user-management',
+            element: (
+              <RequireRole allowedRoles={['head', 'admin']}>
+                <UserManagementPage />
+              </RequireRole>
+            ),
+          },
+        ],
       },
     ],
   },
 ]);
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+        Загрузка…
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
 
 function RequireRole({
   allowedRoles,
