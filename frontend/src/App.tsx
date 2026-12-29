@@ -55,7 +55,7 @@ const router = createBrowserRouter([
           {
             path: 'manager-dashboard',
             element: (
-              <RequireRole allowedRoles={['head', 'admin']}>
+              <RequireRole allowedRoles={['head', 'admin', 'department_head']}>
                 <ManagerDashboardPage />
               </RequireRole>
             ),
@@ -112,7 +112,7 @@ function RequireRole({
         </div>
         <h2 className="text-sm font-medium text-gray-900">Доступ ограничен</h2>
         <p className="text-sm text-gray-500 mt-1">
-          Эта страница доступна только руководителям и администраторам.
+          Недостаточно прав для просмотра этой страницы.
         </p>
       </div>
     );

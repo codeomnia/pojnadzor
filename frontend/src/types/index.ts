@@ -19,7 +19,26 @@ export const DEPARTMENTS: Department[] = [
   'СВПЧ - 9',
 ];
 
-export type UserRole = 'inspector' | 'head' | 'admin';
+export type UserRole = 'inspector' | 'department_head' | 'head' | 'admin';
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  inspector: 'Инспектор ГПН',
+  department_head: 'Начальник отделения ГПН',
+  head: 'Руководитель',
+  admin: 'Администратор',
+};
+
+export function getRoleLabel(role: string | null | undefined): string {
+  return ROLE_LABELS[role as UserRole] ?? 'Инспектор ГПН';
+}
+
+/**
+ * Дополнительные подразделения, которые видит начальник отделения ГПН,
+ * кроме своего собственного.
+ */
+export const DEPARTMENT_HEAD_EXTRA_DEPARTMENTS: Partial<Record<Department, Department[]>> = {
+  'СВПЧ - 8': ['ОВПП Днестровск'],
+};
 
 export type InspectionType = 'plan' | 'unscheduled';
 
@@ -39,6 +58,38 @@ export interface UserProfile {
  */
 export function canSeeAllDepartments(role: UserRole | null | undefined): boolean {
   return role === 'head' || role === 'admin';
+}
+
+/**
+ * Доступ к странице «Обзор» (всем руководителям, админам и начальникам отделений)
+ */
+export function canViewManagerDashboard(role: UserRole | null | undefined): boolean {
+  return role === 'head' || role === 'admin' || role === 'department_head';
+}
+
+/**
+ * Подразделения, доступные пользователю:
+ *  - head / admin — все подразделения;
+ *  - department_head — своё подразделение (+ ОВПП Днестровск для СВПЧ - 8);
+ *  - inspector — своё подразделение.
+ */
+export function getVisibleDepartments(
+  role: UserRole | null | undefined,
+  department: string | null | undefined
+): Department[] {
+  if (!role) return [];
+  if (canSeeAllDepartments(role)) return DEPARTMENTS;
+
+  const own = DEPARTMENTS.includes(department as Department)
+    ? (department as Department)
+    : null;
+  if (!own) return [];
+
+  if (role === 'department_head') {
+    const extra = DEPARTMENT_HEAD_EXTRA_DEPARTMENTS[own] ?? [];
+    return [own, ...extra.filter((d) => d !== own)];
+  }
+  return [own];
 }
 
 /**
