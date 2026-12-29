@@ -1,10 +1,11 @@
 -- ============================================================
 -- Идемпотентный скрипт применения всех миграций ПожНадзор
+-- Версия 2: добавляет недостающие колонки zone_id в существующие таблицы
 -- Выполните один раз в Supabase SQL Editor
 -- ============================================================
 
 -- ============================================================
--- 001: Базовые таблицы
+-- 001: Базовые таблицы (создаём только если не existent)
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS zones (
@@ -114,6 +115,17 @@ CREATE TABLE IF NOT EXISTS ignitions (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- ============================================================
+-- Добавляем недостающие колонки zone_id в существующие таблицы
+-- (если таблица была создана ранее без этой колонки)
+-- ============================================================
+
+ALTER TABLE juridical_persons ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id);
+ALTER TABLE apartment_buildings ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id);
+ALTER TABLE fires ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id);
+ALTER TABLE ignitions ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id);
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id);
 
 -- ============================================================
 -- 002: Уникальные индексы, функция рабочих дней, праздник, view
@@ -363,6 +375,10 @@ CREATE INDEX IF NOT EXISTS idx_ignitions_zone ON ignitions(zone_id);
 CREATE INDEX IF NOT EXISTS idx_ignitions_date ON ignitions(ignition_date);
 
 -- ============================================================
--- Проверка: список созданных таблиц
+-- Проверка: список созданных таблиц и колонок zone_id
 -- ============================================================
 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name;
+
+SELECT table_name, column_name FROM information_schema.columns 
+WHERE table_schema = 'public' AND column_name = 'zone_id' 
+ORDER BY table_name;
