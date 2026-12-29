@@ -20,6 +20,40 @@ COMMENT ON CONSTRAINT profiles_role_check ON public.profiles IS
 -- ============================================================
 -- 2. SECURITY DEFINER функции в приватной схеме
 -- ============================================================
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+-- Роль текущего пользователя (дублируем из 005, чтобы миграция была самодостаточной)
+CREATE OR REPLACE FUNCTION private.get_my_role()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT COALESCE(
+    (SELECT p.role FROM public.profiles p WHERE p.id = auth.uid()),
+    'inspector'
+  );
+$$;
+
+REVOKE ALL ON FUNCTION private.get_my_role() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.get_my_role() TO authenticated;
+
+-- Является ли пользователь руководителем или администратором
+CREATE OR REPLACE FUNCTION private.is_admin_or_head()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT private.get_my_role() IN ('admin', 'head');
+$$;
+
+REVOKE ALL ON FUNCTION private.is_admin_or_head() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_admin_or_head() TO authenticated;
 
 -- Подразделение текущего пользователя
 CREATE OR REPLACE FUNCTION private.get_my_department()

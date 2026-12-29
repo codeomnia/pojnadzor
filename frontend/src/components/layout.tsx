@@ -27,7 +27,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
-import { DEPARTMENTS, canSeeAllDepartments } from '@/types';
+import {
+  DEPARTMENTS,
+  ROLE_LABELS,
+  canSeeAllDepartments,
+  canViewManagerDashboard,
+  getRoleLabel,
+  getVisibleDepartments,
+  type Department,
+  type UserRole,
+} from '@/types';
 import { Logo, LogoMark } from '@/components/Logo';
 
 const PRIMARY_NAV = [
@@ -47,10 +56,35 @@ const REGISTRY_LINKS = [
 ];
 
 const MANAGER_LINKS = [
-  { name: 'Обзор руководителя', href: '/manager-dashboard', icon: BarChart3 },
-  { name: 'Пользователи и роли', href: '/user-management', icon: ShieldCheck },
-  { name: 'Telegram-уведомления', href: '/telegram-settings', icon: Mail },
+  {
+    name: 'Обзор руководителя',
+    href: '/manager-dashboard',
+    icon: BarChart3,
+    roles: ['head', 'admin', 'department_head'] as UserRole[],
+  },
+  {
+    name: 'Пользователи и роли',
+    href: '/user-management',
+    icon: ShieldCheck,
+    roles: ['head', 'admin'] as UserRole[],
+  },
+  {
+    name: 'Telegram-уведомления',
+    href: '/telegram-settings',
+    icon: Mail,
+    roles: ['head', 'admin'] as UserRole[],
+  },
 ];
+
+function getManagementLinks(role?: string | null) {
+  return MANAGER_LINKS.filter((item) => item.roles.includes(role as UserRole)).map((item) => ({
+    ...item,
+    name:
+      item.href === '/manager-dashboard' && role === 'department_head'
+        ? 'Обзор подразделения'
+        : item.name,
+  }));
+}
 
 const ADD_LINKS = [
   { name: 'Юр. лицо / проверка', href: '/juridical-persons/new', icon: Building2, tone: 'from-blue-500 to-indigo-500' },
@@ -76,9 +110,7 @@ function useClickOutside(onOutside: () => void) {
 }
 
 function roleLabel(role?: string | null) {
-  if (role === 'head') return 'Руководитель';
-  if (role === 'admin') return 'Администратор';
-  return 'Инспектор';
+  return getRoleLabel(role);
 }
 
 function initials(name?: string | null, email?: string | null) {
@@ -201,7 +233,7 @@ export function TopNav() {
   const [addOpen, setAddOpen] = useState(false);
   const menuRef = useClickOutside(() => setMenuOpen(false));
   const addRef = useClickOutside(() => setAddOpen(false));
-  const isManager = canSeeAllDepartments(profile?.role as any);
+  const managementLinks = getManagementLinks(profile?.role);
 
   const handleLogout = async () => {
     await logout();
@@ -225,10 +257,14 @@ export function TopNav() {
         </div>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-          {isManager && (
+          {canViewManagerDashboard(profile?.role as UserRole) && (
             <Link
               to="/manager-dashboard"
-              title="Обзор руководителя"
+              title={
+                profile?.role === 'department_head'
+                  ? 'Обзор подразделения'
+                  : 'Обзор руководителя'
+              }
               className="hidden h-9 w-9 items-center justify-center rounded-xl border border-ink-200/80 dark:border-ink-700/80 bg-white/70 dark:bg-ink-900/70 text-ink-600 dark:text-ink-300 hover:text-brand-600 dark:hover:text-amber-300 hover:shadow-soft transition-all xl:inline-flex"
             >
               <BarChart3 className="h-[18px] w-[18px]" />
@@ -297,10 +333,10 @@ export function TopNav() {
                 </div>
               </div>
 
-              {isManager && (
+              {managementLinks.length > 0 && (
                 <div className="mt-2 border-t border-ink-100 dark:border-ink-800 pt-2">
                   <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">Управление</p>
-                  {MANAGER_LINKS.map((item) => (
+                  {managementLinks.map((item) => (
                     <Link
                       key={item.href}
                       to={item.href}
@@ -385,7 +421,7 @@ export function BottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<'registries' | 'add' | 'more' | null>(null);
-  const isManager = canSeeAllDepartments(profile?.role as any);
+  const managementLinks = getManagementLinks(profile?.role);
 
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(href + '/');
@@ -525,9 +561,9 @@ export function BottomNav() {
           </div>
         </div>
 
-        {isManager && (
+        {managementLinks.length > 0 && (
           <div className="mb-4 space-y-1.5">
-            {MANAGER_LINKS.map((item) => (
+            {managementLinks.map((item) => (
               <Link
                 key={item.href}
                 to={item.href}
@@ -624,19 +660,43 @@ export function DepartmentFilter({
   value: Department | 'Все';
   onChange: (v: Department | 'Все') => void;
 }) {
+  const { profile } = useAuth();
+  const role = profile?.role as UserRole | undefined;
+  const showAll = !role || canSeeAllDepartments(role);
+  const visible = showAll ? DEPARTMENTS : getVisibleDepartments(role, profile?.department);
+  const single = !showAll && visible.length === 1;
+
   return (
     <div className="relative w-full max-w-xs sm:w-60">
       <select
         value={value}
         onChange={(e) => onChange((e.target.value as Department | 'Все') ?? 'Все')}
-        className="input-field appearance-none pr-9 font-medium"
+        disabled={single}
+        className="input-field appearance-none pr-9 font-medium disabled:cursor-default disabled:opacity-100"
       >
-        <option value="Все">Все подразделения</option>
-        {DEPARTMENTS.map((d) => (
-          <option key={d} value={d}>
-            {d}
-          </option>
-        ))}
+        {showAll ? (
+          <>
+            <option value="Все">Все подразделения</option>
+            {DEPARTMENTS.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </>
+        ) : single ? (
+          <option value="Все">{visible[0]}</option>
+        ) : visible.length > 1 ? (
+          <>
+            <option value="Все">Все мои подразделения</option>
+            {visible.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </>
+        ) : (
+          <option value="Все">Подразделение не назначено</option>
+        )}
       </select>
       <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
     </div>
@@ -651,13 +711,15 @@ export function StatusBadge({ status }: { status: string }) {
     completed: { cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30' },
     suspended: { cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/10 dark:text-slate-300 dark:border-slate-500/30' },
     inspector: { cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30' },
+    department_head: { cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/30' },
     head: { cls: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:border-violet-500/30' },
     admin: { cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30' },
   };
   const labels: Record<string, string> = {
-    inspector: 'Инспектор',
-    head: 'Руководитель',
-    admin: 'Администратор',
+    inspector: ROLE_LABELS.inspector,
+    department_head: ROLE_LABELS.department_head,
+    head: ROLE_LABELS.head,
+    admin: ROLE_LABELS.admin,
   };
   const v = map[status] ?? { cls: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' };
   return (

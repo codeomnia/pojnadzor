@@ -7,7 +7,8 @@ import {
   ActDeadlineBadge,
 } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
-import { addWorkingDays, formatDate, canSeeAllDepartments, DEPARTMENTS, type Department } from '@/types';
+import { useAuth } from '@/hooks/useAuth';
+import { addWorkingDays, getVisibleDepartments, DEPARTMENTS, type UserRole } from '@/types';
 import {
   Calendar,
   AlertTriangle,
@@ -19,14 +20,15 @@ import {
 } from 'lucide-react';
 
 export default function ManagerDashboardPage() {
+  const { profile } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [deptStats, setDeptStats] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDept, setSelectedDept] = useState<Department | 'Все'>('Все');
+  const isDepartmentHead = profile?.role === 'department_head';
 
   useEffect(() => {
     loadStats();
-  }, [selectedDept]);
+  }, [profile?.role, profile?.department]);
 
   async function loadStats() {
     setLoading(true);
@@ -103,9 +105,9 @@ export default function ManagerDashboardPage() {
       });
 
       // Статистика по подразделениям — считаем по уже загруженным данным
-      const deptList = canSeeAllDepartments('head')
-        ? DEPARTMENTS
-        : [selectedDept === 'Все' ? DEPARTMENTS[0] : selectedDept];
+      // (RLS уже ограничивает выборку доступными пользователю подразделениями)
+      const visibleDepts = getVisibleDepartments(profile?.role as UserRole, profile?.department);
+      const deptList = visibleDepts.length > 0 ? visibleDepts : DEPARTMENTS;
 
       const deptData = deptList.map((dept) => {
         const jpDept = jp.filter((d) => d.department === dept);
@@ -152,8 +154,12 @@ export default function ManagerDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Обзор руководителя"
-        subtitle="Контроль исполнения Закона ПМР по всем подразделениям ГПН"
+        title={isDepartmentHead ? 'Обзор подразделения' : 'Обзор руководителя'}
+        subtitle={
+          isDepartmentHead
+            ? 'Контроль исполнения Закона ПМР по вашему подразделению'
+            : 'Контроль исполнения Закона ПМР по всем подразделениям ГПН'
+        }
         icon={BarChart3}
         tone="from-ink-800 to-ink-950"
       />

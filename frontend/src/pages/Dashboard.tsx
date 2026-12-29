@@ -19,7 +19,12 @@ import {
   Flame,
   Sparkles,
 } from 'lucide-react';
-import { DEPARTMENTS, type Department } from '@/types';
+import {
+  canViewManagerDashboard,
+  getRoleLabel,
+  type Department,
+  type UserRole,
+} from '@/types';
 
 interface DashboardStats {
   juridical: number;
@@ -185,7 +190,7 @@ export function Dashboard() {
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-                {profile?.role === 'admin' ? 'Администратор' : profile?.role === 'head' ? 'Руководитель' : 'Инспектор'}
+                {getRoleLabel(profile?.role)}
               </span>
             </div>
           </div>
@@ -284,7 +289,7 @@ export function Dashboard() {
                 <ArrowUpRight className="h-4 w-4 text-ink-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-500" />
               </Link>
             ))}
-            {profile && (profile.role === 'admin' || profile.role === 'head') && (
+            {profile && canViewManagerDashboard(profile.role as UserRole) && (
               <Link
                 to="/manager-dashboard"
                 className="group flex items-center gap-3 rounded-2xl border border-brand-200/70 dark:border-brand-500/20 bg-gradient-to-br from-brand-50/80 to-white dark:from-brand-500/10 dark:to-ink-900 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-soft"
@@ -293,8 +298,14 @@ export function Dashboard() {
                   <ShieldCheck className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-ink-900 dark:text-white">Обзор руководителя</span>
-                  <span className="block truncate text-[11px] text-ink-500 dark:text-ink-400">Аналитика по подразделениям</span>
+                  <span className="block text-sm font-semibold text-ink-900 dark:text-white">
+                    {profile.role === 'department_head' ? 'Обзор подразделения' : 'Обзор руководителя'}
+                  </span>
+                  <span className="block truncate text-[11px] text-ink-500 dark:text-ink-400">
+                    {profile.role === 'department_head'
+                      ? 'Аналитика по вашему подразделению'
+                      : 'Аналитика по подразделениям'}
+                  </span>
                 </span>
                 <ArrowUpRight className="h-4 w-4 text-ink-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-500" />
               </Link>

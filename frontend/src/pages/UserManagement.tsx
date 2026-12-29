@@ -5,18 +5,19 @@ import {
   DepartmentFilter,
   StatusBadge,
 } from '@/components/layout';
-import { formatDate, DEPARTMENTS } from '@/types';
+import { formatDate, DEPARTMENTS, ROLE_LABELS, type UserRole } from '@/types';
 import {
   UserPlus,
   UserCheck,
   UserX,
+  Users,
   ShieldCheck,
   Search,
   Save,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-type Role = 'inspector' | 'head' | 'admin';
+type Role = UserRole;
 
 interface UserRow {
   id: string;
@@ -129,14 +130,11 @@ export default function UserManagementPage() {
     }
   }
 
-  const roleLabels: Record<Role, string> = {
-    inspector: 'Инспектор ГПН',
-    head: 'Руководитель',
-    admin: 'Администратор',
-  };
+  const roleLabels: Record<Role, string> = ROLE_LABELS;
 
   const roleColors: Record<Role, string> = {
     inspector: 'bg-blue-100 text-blue-700 border-blue-200',
+    department_head: 'bg-teal-100 text-teal-700 border-teal-200',
     head: 'bg-purple-100 text-purple-700 border-purple-200',
     admin: 'bg-red-100 text-red-700 border-red-200',
   };
@@ -182,12 +180,17 @@ export default function UserManagementPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <StatCard title="Всего пользователей" value={users.length} icon={UserPlus} />
         <StatCard
           title="Инспекторы ГПН"
           value={users.filter((u) => u.role === 'inspector').length}
           icon={UserCheck}
+        />
+        <StatCard
+          title="Начальники отделений"
+          value={users.filter((u) => u.role === 'department_head').length}
+          icon={Users}
         />
         <StatCard
           title="Руководители"
@@ -245,9 +248,15 @@ export default function UserManagementPage() {
                 className="input-field"
               >
                 <option value="inspector">Инспектор ГПН</option>
+                <option value="department_head">Начальник отделения ГПН</option>
                 <option value="head">Руководитель</option>
                 <option value="admin">Администратор</option>
               </select>
+              {editRole === 'department_head' && (
+                <p className="text-xs text-ink-500 dark:text-ink-400">
+                  Видит только своё подразделение. Для «СВПЧ - 8» дополнительно доступно «ОВПП Днестровск».
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
