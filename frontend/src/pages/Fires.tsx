@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
-import { formatDateTime } from '@/types';
-import { ShieldAlert, FileText, Plus, Users, AlertTriangle } from 'lucide-react';
-import { Department } from '@/types';
+import { PageHeader } from '@/components/PageHeader';
+import { ShieldAlert, Flame, Plus, Users, RotateCcw } from 'lucide-react';
+import { type Department } from '@/types';
 import { Button } from '@/components/ui/button';
 
 type FilterValue = Department | 'Все';
@@ -36,52 +37,69 @@ export function FiresPage() {
 
   async function loadData() {
     setLoading(true);
-    let query = supabase.from('fires').select('*').order('row_index', { ascending: true });
-    if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
-    const { data: rows } = await query;
-    setData(rows ?? []);
+    try {
+      const rows = await fetchAllRows<any>(() => {
+        let query = supabase
+          .from('fires')
+          .select('*', { count: 'exact' })
+          .order('department', { ascending: true })
+          .order('row_index', { ascending: true })
+          .order('id', { ascending: true });
+        if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
+        return query;
+      });
+      setData(rows);
+    } catch (error) {
+      console.error(error);
+      setData([]);
+    }
     setLoading(false);
   }
 
   const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
+  const victims = filtered.filter((d) => d.injured || d.deceased).length;
+  const totalDamage = filtered.reduce((sum, d) => sum + (Number(d.damage_amount) || 0), 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Пожары</h1>
-          <p className="text-sm text-gray-500">Картотека пожаров из выгрузки «Пожары»</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
-          <Button
-            onClick={() => navigate('/fires/new')}
-            variant="default"
-          >
-            <Plus className="h-4 w-4 mr-2" /> Добавить
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Пожары"
+        subtitle="Картотека пожаров, ущерба и принятых решений"
+        icon={ShieldAlert}
+        tone="from-rose-500 to-red-600"
+      >
+        <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
+        <Button onClick={() => navigate('/fires/new')} variant="default">
+          <Plus className="h-4 w-4" /> Добавить
+        </Button>
+      </PageHeader>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard title="Всего пожаров" value={filtered.length} icon={ShieldAlert} color="red" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 stagger">
+        <StatCard title="Всего пожаров" value={filtered.length} icon={Flame} color="red" />
         <StatCard
           title="Общий ущерб (руб.)"
-          value={filtered.reduce((sum, d) => sum + (Number(d.damage_amount) || 0), 0).toLocaleString('ru-RU')}
-          icon={FileText}
+          value={totalDamage.toLocaleString('ru-RU')}
+          icon={RotateCcw}
+          color="yellow"
         />
+        <StatCard title="С пострадавшими" value={victims} icon={Users} color="red" />
         <StatCard
-          title="С пострадавшими"
-          value={filtered.filter((d) => d.injured || d.deceased).length}
-          icon={Users}
-          color="red"
+          title="С установленной причиной"
+          value={filtered.filter((d) => d.cause).length}
+          icon={ShieldAlert}
+          color="green"
         />
       </div>
 
-      <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-200 bg-gray-50 p-4">
-          <span className="text-sm text-gray-500">Показано записей: {filtered.length}</span>
+      {loading ? (
+        <div className="card p-6">
+          <div className="space-y-3">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-xl bg-ink-100 dark:bg-ink-800" />
+            ))}
+          </div>
         </div>
+      ) : (
         <DataTable
           title=""
           columns={COLUMNS}
@@ -91,8 +109,7 @@ export function FiresPage() {
           rowLink={(row) => `/fires/${row.id}`}
           emptyMessage="Записей не найдено"
         />
-      </div>
+      )}
     </div>
   );
 }
-

@@ -3,12 +3,17 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/layout';
+import { PageHeader } from '@/components/PageHeader';
+import { DepartmentField } from '@/components/DepartmentField';
+import { useAuth } from '@/hooks/useAuth';
+import { insertWithRowIndex } from '@/lib/rowIndex';
 import { formatDate } from '@/types';
 import { Save, Edit, ArrowLeft, ShieldAlert, Clock, AlertTriangle } from 'lucide-react';
 
 export default function FireCard() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { profile } = useAuth();
   const [record, setRecord] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -17,7 +22,7 @@ export default function FireCard() {
 
   useEffect(() => {
     if (isNew) {
-      setRecord(null);
+      setRecord({} as any);
       setLoading(false);
       return;
     }
@@ -74,8 +79,10 @@ export default function FireCard() {
       };
 
       const form = document.getElementById('fire-form');
+      let department = '';
       if (form) {
         const formData = new FormData(form);
+        department = String(formData.get('department') || '');
         updates.fire_card_number = formData.get('fire_card_number') || null;
         updates.fire_date = formData.get('fire_date') || null;
         updates.fire_time = formData.get('fire_time') || null;
@@ -93,10 +100,14 @@ export default function FireCard() {
         updates.notes = formData.get('notes') || null;
       }
 
-      const { error } = isNew
-        ? await supabase.from('fires').insert(updates)
-        : await supabase.from('fires').update(updates).eq('id', id);
-      if (error) throw error;
+      if (isNew) {
+        const dept = department || profile?.department || '';
+        if (!dept) throw new Error('Укажите подразделение');
+        await insertWithRowIndex('fires', updates, dept);
+      } else {
+        const { error } = await supabase.from('fires').update(updates).eq('id', id);
+        if (error) throw error;
+      }
 
       setSaving(false);
       navigate('/fires');
@@ -107,11 +118,20 @@ export default function FireCard() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <Link to="/fires" className="flex items-center gap-2 text-sm text-red-600 hover:underline">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-col gap-3">
+        <Link
+          to="/fires"
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline dark:text-rose-300"
+        >
           <ArrowLeft className="h-4 w-4" /> Назад к реестру
         </Link>
+        <PageHeader
+          title={isNew ? 'Новый пожар' : 'Карточка пожара'}
+          subtitle={isNew ? 'Заполните сведения о пожаре' : record.address || 'Данные пожара'}
+          icon={ShieldAlert}
+          tone="from-rose-500 to-red-600"
+        />
       </div>
 
       {error && (
@@ -120,24 +140,27 @@ export default function FireCard() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard title="Дата пожара" value={formatDate(record.fire_date)} icon={Clock} />
-        <StatCard title="Ущерб (руб.)" value={record.damage_amount ? record.damage_amount.toLocaleString('ru-RU') : '—'} icon={AlertTriangle} color="red" />
-        <StatCard title="Насел. пункт" value={record.settlement || '—'} icon={ShieldAlert} />
-        <StatCard title="Виновное лицо" value={record.guilty_person ? 'Есть' : '—'} icon={AlertTriangle} />
-      </div>
+      {!isNew && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard title="Дата пожара" value={formatDate(record.fire_date)} icon={Clock} />
+          <StatCard title="Ущерб (руб.)" value={record.damage_amount ? record.damage_amount.toLocaleString('ru-RU') : '—'} icon={AlertTriangle} color="red" />
+          <StatCard title="Насел. пункт" value={record.settlement || '—'} icon={ShieldAlert} />
+          <StatCard title="Виновное лицо" value={record.guilty_person ? 'Есть' : '—'} icon={AlertTriangle} />
+        </div>
+      )}
 
-      <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-200 bg-gray-50 px-4 py-3">
-          <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+      <div className="card">
+        <div className="border-b border-ink-200/70 dark:border-ink-800/70 bg-ink-50/60 dark:bg-ink-900/60 px-4 py-3">
+          <h2 className="flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-ink-900 dark:text-white">
             <Edit className="h-4 w-4" /> Данные пожара
           </h2>
         </div>
 
         <form id="fire-form" className="p-6 space-y-6" onSubmit={(e) => e.preventDefault()}>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <DepartmentField isNew={isNew} />
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 № карточки (госстат. отчётность)
               </label>
               <input
@@ -147,7 +170,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Дата возникновения пожара
               </label>
               <input
@@ -158,7 +181,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Время обнаружения
               </label>
               <input
@@ -169,7 +192,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Населённый пункт
               </label>
               <input
@@ -179,7 +202,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Адрес
               </label>
               <input
@@ -189,7 +212,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Собственник
               </label>
               <input
@@ -199,7 +222,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Объект пожара
               </label>
               <input
@@ -209,7 +232,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Причина пожара
               </label>
               <input
@@ -219,7 +242,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Виновное лицо
               </label>
               <input
@@ -229,7 +252,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Материальный ущерб (руб.)
               </label>
               <input
@@ -240,7 +263,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Получили травмы
               </label>
               <input
@@ -250,7 +273,7 @@ export default function FireCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Погибшие
               </label>
               <input
@@ -262,7 +285,7 @@ export default function FireCard() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-gray-500 uppercase">
+            <label className="label !mb-0">
               Принятое решение по пожару
             </label>
             <textarea
@@ -273,7 +296,7 @@ export default function FireCard() {
             />
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-gray-500 uppercase">
+            <label className="label !mb-0">
               Принятые меры и возмещение ущерба
             </label>
             <textarea
@@ -284,7 +307,7 @@ export default function FireCard() {
             />
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-medium text-gray-500 uppercase">
+            <label className="label !mb-0">
               Примечание
             </label>
             <textarea
@@ -295,7 +318,7 @@ export default function FireCard() {
             />
           </div>
 
-          <div className="pt-4 border-t border-gray-200 flex gap-3">
+          <div className="sticky bottom-[78px] lg:bottom-4 z-20 mt-2 flex flex-col-reverse gap-2 rounded-2xl border border-ink-200/70 dark:border-ink-800/70 bg-white/95 dark:bg-ink-900/95 p-3 shadow-lift backdrop-blur-xl sm:flex-row">
             <Button onClick={handleSave} loading={saving}>
               <Save className="h-4 w-4 mr-2" /> Сохранить
             </Button>

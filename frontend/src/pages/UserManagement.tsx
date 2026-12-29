@@ -157,8 +157,8 @@ export default function UserManagementPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Пользователи и роли</h1>
-          <p className="text-sm text-gray-500">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900 dark:text-white sm:text-[28px]">Пользователи и роли</h1>
+          <p className="text-sm text-ink-500 dark:text-ink-400">
             Управление доступом сотрудников ГПН к системе ПожНадзор
           </p>
         </div>
@@ -182,7 +182,7 @@ export default function UserManagementPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Всего пользователей" value={users.length} icon={UserPlus} />
         <StatCard
           title="Инспекторы ГПН"
@@ -202,9 +202,9 @@ export default function UserManagementPage() {
       </div>
 
       {/* Форма создания/редактирования пользователя */}
-      <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-200 bg-gray-50 px-4 py-3">
-          <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+      <div className="card">
+        <div className="border-b border-ink-200/70 dark:border-ink-800/70 bg-ink-50/60 dark:bg-ink-900/60 px-4 py-3">
+          <h2 className="flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-ink-900 dark:text-white">
             {editingId ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
             {editingId ? 'Редактировать пользователя' : 'Новый пользователь'}
           </h2>
@@ -213,7 +213,7 @@ export default function UserManagementPage() {
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Электронная почта
               </label>
               <input
@@ -224,7 +224,7 @@ export default function UserManagementPage() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 ФИО
               </label>
               <input
@@ -235,7 +235,7 @@ export default function UserManagementPage() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Роль
               </label>
               <select
@@ -250,7 +250,7 @@ export default function UserManagementPage() {
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Подразделение
               </label>
               <select
@@ -271,7 +271,7 @@ export default function UserManagementPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Зона инспектора
               </label>
               <select
@@ -289,7 +289,7 @@ export default function UserManagementPage() {
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-gray-500 uppercase">
+              <label className="label !mb-0">
                 Telegram chat ID
               </label>
               <input
@@ -319,8 +319,8 @@ export default function UserManagementPage() {
       </div>
 
       {/* Таблица пользователей */}
-      <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
-        <div className="border-b border-gray-200 bg-gray-50 px-4 py-3 flex flex-col md:flex-row md:items-center gap-3">
+      <div className="card overflow-hidden">
+        <div className="border-b border-ink-200/70 dark:border-ink-800/70 bg-ink-50/60 dark:bg-ink-900/60 px-4 py-3 flex flex-col md:flex-row md:items-center gap-3">
           <div className="flex items-center gap-2">
             <Search className="h-4 w-4 text-gray-400" />
             <input
@@ -411,6 +411,6 @@ export default function UserManagementPage() {
 }
 
 function tableHeader() {
-  return 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b border-gray-200';
+  return 'px-6 py-3 text-left label !mb-0 tracking-wider border-b border-gray-200';
 }
 

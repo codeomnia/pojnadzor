@@ -1,6 +1,7 @@
-import { createBrowserRouter, RouterProvider, Outlet, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Navigate, useLocation } from 'react-router-dom';
 import React from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
+import { ThemeProvider } from '@/hooks/useTheme';
 import { LoginPage } from '@/pages/Login';
 import { Dashboard } from '@/pages/Dashboard';
 import { JuridicalPersonsPage } from '@/pages/JuridicalPersons';
@@ -15,15 +16,17 @@ import InspectionsPage from '@/pages/Inspections';
 import ManagerDashboardPage from '@/pages/ManagerDashboard';
 import TelegramSettingsPage from '@/pages/TelegramSettings';
 import UserManagementPage from '@/pages/UserManagement';
-import { Sidebar, Navbar } from '@/components/layout';
+import { TopNav, BottomNav } from '@/components/layout';
 
 const router = createBrowserRouter([
   {
     path: '/',
     element: (
-      <AuthProvider>
-        <Outlet />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <Outlet />
+        </AuthProvider>
+      </ThemeProvider>
     ),
     children: [
       { path: 'login', element: <LoginPage /> },
@@ -118,16 +121,16 @@ function RequireRole({
 }
 
 function AppShell() {
-  const { user } = useAuth();
+  const location = useLocation();
   return (
-    <div className="flex h-screen bg-gray-50">
-      <Sidebar />
-      <div className="flex-1 flex flex-col overflow-hidden md:pl-64">
-        <Navbar user={{ email: user?.email ?? null }} />
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="min-h-screen">
+      <TopNav />
+      <main className="mx-auto w-full max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-12">
+        <div key={location.pathname} className="page-enter">
           <Outlet />
-        </main>
-      </div>
+        </div>
+      </main>
+      <BottomNav />
     </div>
   );
 }

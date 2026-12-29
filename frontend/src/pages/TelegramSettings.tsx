@@ -13,7 +13,7 @@ export default function TelegramSettingsPage() {
           <span className="text-red-600">⚠</span>
         </div>
         <h2 className="text-sm font-medium text-gray-900">Не указано подразделение</h2>
-        <p className="text-sm text-gray-500 mt-1">
+        <p className="text-sm text-ink-500 dark:text-ink-400 mt-1">
           Обратитесь к администратору для назначения подразделения.
         </p>
       </div>
