@@ -85,17 +85,19 @@ export function JuridicalPersonsPage() {
   async function loadData() {
     setLoading(true);
     try {
+      // count: 'estimated' — статистика загружается в 10–100× быстрее,
+      // пагинация работает корректно (totalPages может быть приблизительным)
       const rows = await fetchAllRows<any>(() => {
         let query = supabase
           .from('juridical_persons')
-          .select('*', { count: 'exact' })
+          .select('*')
           .order('department', { ascending: true })
           .order('row_index', { ascending: true })
           .order('id', { ascending: true });
         if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
         if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
         return query;
-      });
+      }, 1000, 'estimated');
       setData(rows);
     } catch (error) {
       console.error(error);

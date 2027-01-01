@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAll';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { LogoMark } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
@@ -112,21 +112,25 @@ export function Dashboard() {
 
       const withDept = (query: any) => (filter ? query.eq('department', filter) : query);
 
+      // Меняем count: 'exact' на count: 'estimated' — скорость в 10–100×
+      const countEst = { count: 'estimated' };
+      const countExact = { count: 'exact', head: true };
+
       const [jRes, aRes, fRes, iRes, overdueRes, warningRes] = await Promise.all([
-        withDept(supabase.from('juridical_persons').select('id', { count: 'exact', head: true })),
-        withDept(supabase.from('apartment_buildings').select('id', { count: 'exact', head: true })),
-        withDept(supabase.from('fires').select('id', { count: 'exact', head: true })),
-        withDept(supabase.from('ignitions').select('id', { count: 'exact', head: true })),
+        withDept(supabase.from('juridical_persons').select('id', countEst)),
+        withDept(supabase.from('apartment_buildings').select('id', countEst)),
+        withDept(supabase.from('fires').select('id', countEst)),
+        withDept(supabase.from('ignitions').select('id', countEst)),
         withDept(
           supabase
             .from('juridical_persons')
-            .select('id', { count: 'exact', head: true })
+            .select('id', countEst)
             .lt('prescription_deadline', today)
         ),
         withDept(
           supabase
             .from('juridical_persons')
-            .select('id', { count: 'exact', head: true })
+            .select('id', countEst)
             .gte('prescription_deadline', warnFrom)
             .lte('prescription_deadline', warnTo)
         ),

@@ -91,19 +91,18 @@ export function ApartmentBuildingsPage() {
   async function loadData() {
     setLoading(true);
     try {
-      let rows: any[];
-      try {
-        rows = await fetchAllRows<any>(() => {
-          let query = supabase
-            .from(MULTISTORY_TABLE)
-            .select('*', { count: 'exact' })
-            .order('department', { ascending: true })
-            .order('row_index', { ascending: true })
-            .order('id', { ascending: true });
+      // count: 'estimated' — быстро загружается, пагинация работает
+      rows = await fetchAllRows<any>(() => {
+        let query = supabase
+          .from(MULTISTORY_TABLE)
+          .select('*')
+          .order('department', { ascending: true })
+          .order('row_index', { ascending: true })
+          .order('id', { ascending: true });
           if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
           if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
           return query;
-        });
+      }, 1000, 'estimated');
       } catch (err) {
         // Совместимость до применения supabase/schema.sql: читаем старую
         // таблицу apartment_buildings и приводим поля к каноническим.

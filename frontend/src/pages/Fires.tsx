@@ -41,16 +41,17 @@ export function FiresPage() {
   async function loadData() {
     setLoading(true);
     try {
+      // count: 'estimated' — быстро загружается, пагинация работает
       const rows = await fetchAllRows<any>(() => {
         let query = supabase
           .from('fires')
-          .select('*', { count: 'exact' })
+          .select('*')
           .order('department', { ascending: true })
           .order('row_index', { ascending: true })
           .order('id', { ascending: true });
         if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
         return query;
-      });
+      }, 1000, 'estimated');
       setData(rows);
     } catch (error) {
       console.error(error);
