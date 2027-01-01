@@ -118,16 +118,38 @@ export default function InspectionCard() {
         updates.status_code = null;
       }
 
-      if (isNew) {
-        const dept = department || profile?.department || '';
-        if (!dept) throw new Error('Укажите подразделение');
-        await insertWithRowIndex('juridical_persons', updates, dept);
-      } else {
-        const { error } = await supabase
-          .from('juridical_persons')
-          .update(updates)
-          .eq('id', id);
-        if (error) throw error;
+      const NEW_ONLY_FIELDS = [
+        'enhanced_regime_1_until',
+        'enhanced_regime_2_until',
+        'enhanced_inspection_1_date',
+        'enhanced_inspection_2_date',
+        'status_raw',
+        'status_code',
+      ];
+      const save = async (payload: Record<string, any>) => {
+        if (isNew) {
+          const dept = department || profile?.department || '';
+          if (!dept) throw new Error('Укажите подразделение');
+          await insertWithRowIndex('juridical_persons', payload, dept);
+        } else {
+          const { error } = await supabase
+            .from('juridical_persons')
+            .update(payload)
+            .eq('id', id);
+          if (error) throw error;
+        }
+      };
+
+      try {
+        await save(updates);
+      } catch (err: any) {
+        // Совместимость на время до применения supabase/schema.sql:
+        // если новых колонок ещё нет, сохраняем только старые поля.
+        const msg = String(err?.message || err?.details || '');
+        if (!/Could not find the .* column|schema cache/i.test(msg)) throw err;
+        const legacy = { ...updates };
+        for (const field of NEW_ONLY_FIELDS) delete legacy[field];
+        await save(legacy);
       }
 
       setSaving(false);
