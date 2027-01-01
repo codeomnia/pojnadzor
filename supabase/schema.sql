@@ -447,6 +447,8 @@ CREATE INDEX IF NOT EXISTS idx_multistory_buildings_enhanced_2_until ON public.m
 CREATE INDEX IF NOT EXISTS idx_multistory_buildings_has_anomaly ON public.multistory_buildings(has_data_anomaly) WHERE has_data_anomaly = TRUE;
 CREATE INDEX IF NOT EXISTS idx_multistory_buildings_zone ON public.multistory_buildings(zone_id);
 CREATE INDEX IF NOT EXISTS idx_multistory_buildings_dept_row ON public.multistory_buildings(department, row_index);
+-- Полный ключ сортировки реестра (ORDER BY department, row_index, id) без отдельной сортировки
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_dept_row_id ON public.multistory_buildings(department, row_index, id);
 
 -- Триггер: синхронизация department_id / department, статуса и updated_at
 CREATE OR REPLACE FUNCTION public.multistory_buildings_before_write()
@@ -520,6 +522,11 @@ CREATE INDEX IF NOT EXISTS idx_legal_entities_unscheduled_check ON public.legal_
 CREATE INDEX IF NOT EXISTS idx_legal_entities_enhanced_1_until ON public.legal_entities(enhanced_regime_1_until);
 CREATE INDEX IF NOT EXISTS idx_legal_entities_enhanced_2_until ON public.legal_entities(enhanced_regime_2_until);
 CREATE INDEX IF NOT EXISTS idx_legal_entities_dept_row ON public.legal_entities(department, row_index);
+-- Полный ключ сортировки реестра (ORDER BY department, row_index, id) без отдельной сортировки
+CREATE INDEX IF NOT EXISTS idx_legal_entities_dept_row_id ON public.legal_entities(department, row_index, id);
+-- Индексы для быстрой постраничной загрузки пожаров и возгораний
+CREATE INDEX IF NOT EXISTS idx_fires_dept_row_id ON public.fires(department, row_index, id);
+CREATE INDEX IF NOT EXISTS idx_ignitions_dept_row_id ON public.ignitions(department, row_index, id);
 
 -- ============================================================
 -- 5. Триггеры legal_entities: синхронизация полей и аудит
@@ -874,47 +881,49 @@ DROP POLICY IF EXISTS "legal_entities_department_head" ON public.legal_entities;
 DROP POLICY IF EXISTS "legal_entities_inspector" ON public.legal_entities;
 DROP POLICY IF EXISTS "legal_entities_viewer_read" ON public.legal_entities;
 
+-- Функции роли/отдела вызываются через скалярные подзапросы: планировщик
+-- вычисляет их один раз на запрос (InitPlan), а не для каждой строки.
 CREATE POLICY "legal_entities_admin_all" ON public.legal_entities
   FOR ALL TO authenticated
-  USING (private.get_my_role() = 'admin')
-  WITH CHECK (private.get_my_role() = 'admin');
+  USING ((SELECT private.get_my_role()) = 'admin')
+  WITH CHECK ((SELECT private.get_my_role()) = 'admin');
 
 CREATE POLICY "legal_entities_head_all" ON public.legal_entities
   FOR ALL TO authenticated
-  USING (private.get_my_role() = 'head')
-  WITH CHECK (private.get_my_role() = 'head');
+  USING ((SELECT private.get_my_role()) = 'head')
+  WITH CHECK ((SELECT private.get_my_role()) = 'head');
 
 CREATE POLICY "legal_entities_department_head" ON public.legal_entities
   FOR ALL TO authenticated
   USING (
-    private.get_my_role() = 'department_head'
-    AND department = ANY (private.get_my_departments())
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
   )
   WITH CHECK (
-    private.get_my_role() = 'department_head'
-    AND department = ANY (private.get_my_departments())
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
   );
 
 CREATE POLICY "legal_entities_inspector" ON public.legal_entities
   FOR ALL TO authenticated
   USING (
-    private.get_my_role() = 'inspector'
+    (SELECT private.get_my_role()) = 'inspector'
     AND (
-      department = private.get_my_department()
-      OR zone_id = private.get_my_zone_id()
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
     )
   )
   WITH CHECK (
-    private.get_my_role() = 'inspector'
+    (SELECT private.get_my_role()) = 'inspector'
     AND (
-      department = private.get_my_department()
-      OR zone_id = private.get_my_zone_id()
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
     )
   );
 
 CREATE POLICY "legal_entities_viewer_read" ON public.legal_entities
   FOR SELECT TO authenticated
-  USING (private.get_my_role() = 'viewer');
+  USING ((SELECT private.get_my_role()) = 'viewer');
 
 -- ============================================================
 -- 10b. RLS multistory_buildings («Многоэтажки»)
@@ -937,60 +946,60 @@ DROP POLICY IF EXISTS "multistory_buildings_viewer_read" ON public.multistory_bu
 
 CREATE POLICY "multistory_buildings_admin_all" ON public.multistory_buildings
   FOR ALL TO authenticated
-  USING (private.get_my_role() = 'admin')
-  WITH CHECK (private.get_my_role() = 'admin');
+  USING ((SELECT private.get_my_role()) = 'admin')
+  WITH CHECK ((SELECT private.get_my_role()) = 'admin');
 
 CREATE POLICY "multistory_buildings_head_all" ON public.multistory_buildings
   FOR ALL TO authenticated
-  USING (private.get_my_role() = 'head')
-  WITH CHECK (private.get_my_role() = 'head');
+  USING ((SELECT private.get_my_role()) = 'head')
+  WITH CHECK ((SELECT private.get_my_role()) = 'head');
 
 CREATE POLICY "multistory_buildings_department_head" ON public.multistory_buildings
   FOR ALL TO authenticated
   USING (
-    private.get_my_role() = 'department_head'
-    AND department = ANY (private.get_my_departments())
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
   )
   WITH CHECK (
-    private.get_my_role() = 'department_head'
-    AND department = ANY (private.get_my_departments())
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
   );
 
 CREATE POLICY "multistory_buildings_inspector" ON public.multistory_buildings
   FOR ALL TO authenticated
   USING (
-    private.get_my_role() = 'inspector'
+    (SELECT private.get_my_role()) = 'inspector'
     AND (
-      department = private.get_my_department()
-      OR zone_id = private.get_my_zone_id()
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
     )
   )
   WITH CHECK (
-    private.get_my_role() = 'inspector'
+    (SELECT private.get_my_role()) = 'inspector'
     AND (
-      department = private.get_my_department()
-      OR zone_id = private.get_my_zone_id()
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
     )
   );
 
 CREATE POLICY "multistory_buildings_viewer_read" ON public.multistory_buildings
   FOR SELECT TO authenticated
-  USING (private.get_my_role() = 'viewer');
+  USING ((SELECT private.get_my_role()) = 'viewer');
 
 -- ============================================================
 -- 11. RLS viewer (только чтение) для остальных реестров и справочников
 -- ============================================================
 DROP POLICY IF EXISTS "viewer_read_fires" ON public.fires;
 CREATE POLICY "viewer_read_fires" ON public.fires
-  FOR SELECT TO authenticated USING (private.get_my_role() = 'viewer');
+  FOR SELECT TO authenticated USING ((SELECT private.get_my_role()) = 'viewer');
 
 DROP POLICY IF EXISTS "viewer_read_ignitions" ON public.ignitions;
 CREATE POLICY "viewer_read_ignitions" ON public.ignitions
-  FOR SELECT TO authenticated USING (private.get_my_role() = 'viewer');
+  FOR SELECT TO authenticated USING ((SELECT private.get_my_role()) = 'viewer');
 
 DROP POLICY IF EXISTS "viewer_read_zones" ON public.zones;
 CREATE POLICY "viewer_read_zones" ON public.zones
-  FOR SELECT TO authenticated USING (private.get_my_role() = 'viewer');
+  FOR SELECT TO authenticated USING ((SELECT private.get_my_role()) = 'viewer');
 
 DROP POLICY IF EXISTS "departments_read_all" ON public.departments;
 CREATE POLICY "departments_read_all" ON public.departments
@@ -999,8 +1008,123 @@ CREATE POLICY "departments_read_all" ON public.departments
 DROP POLICY IF EXISTS "departments_admin_manage" ON public.departments;
 CREATE POLICY "departments_admin_manage" ON public.departments
   FOR ALL TO authenticated
-  USING (private.get_my_role() = 'admin')
-  WITH CHECK (private.get_my_role() = 'admin');
+  USING ((SELECT private.get_my_role()) = 'admin')
+  WITH CHECK ((SELECT private.get_my_role()) = 'admin');
+
+-- ============================================================
+-- 11b. RLS fires/ignitions/zones/profiles: те же правила, но
+--      функции роли/отдела вычисляются один раз на запрос
+-- ============================================================
+DROP POLICY IF EXISTS "admin_head_manage_fires" ON public.fires;
+CREATE POLICY "admin_head_manage_fires" ON public.fires
+  FOR ALL TO public
+  USING ((SELECT private.is_admin_or_head()));
+
+DROP POLICY IF EXISTS "department_head_manage_fires" ON public.fires;
+CREATE POLICY "department_head_manage_fires" ON public.fires
+  FOR ALL TO public
+  USING (
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
+  )
+  WITH CHECK (
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
+  );
+
+DROP POLICY IF EXISTS "inspector_own_dept_fires" ON public.fires;
+CREATE POLICY "inspector_own_dept_fires" ON public.fires
+  FOR ALL TO public
+  USING (
+    (SELECT private.get_my_role()) = 'inspector'
+    AND (
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
+    )
+  )
+  WITH CHECK (
+    (SELECT private.get_my_role()) = 'inspector'
+    AND (
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
+    )
+  );
+
+DROP POLICY IF EXISTS "admin_head_manage_ignitions" ON public.ignitions;
+CREATE POLICY "admin_head_manage_ignitions" ON public.ignitions
+  FOR ALL TO public
+  USING ((SELECT private.is_admin_or_head()));
+
+DROP POLICY IF EXISTS "department_head_manage_ignitions" ON public.ignitions;
+CREATE POLICY "department_head_manage_ignitions" ON public.ignitions
+  FOR ALL TO public
+  USING (
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
+  )
+  WITH CHECK (
+    (SELECT private.get_my_role()) = 'department_head'
+    AND department = ANY ((SELECT private.get_my_departments()))
+  );
+
+DROP POLICY IF EXISTS "inspector_own_dept_ignitions" ON public.ignitions;
+CREATE POLICY "inspector_own_dept_ignitions" ON public.ignitions
+  FOR ALL TO public
+  USING (
+    (SELECT private.get_my_role()) = 'inspector'
+    AND (
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
+    )
+  )
+  WITH CHECK (
+    (SELECT private.get_my_role()) = 'inspector'
+    AND (
+      department = (SELECT private.get_my_department())
+      OR zone_id = (SELECT private.get_my_zone_id())
+    )
+  );
+
+DROP POLICY IF EXISTS "department_head_read_zones" ON public.zones;
+CREATE POLICY "department_head_read_zones" ON public.zones
+  FOR SELECT TO public
+  USING (
+    (SELECT private.get_my_role()) = 'department_head'
+    AND EXISTS (
+      SELECT 1
+      FROM public.legal_entities jp
+      WHERE jp.department = ANY ((SELECT private.get_my_departments()))
+        AND (jp.zone_id = zones.id OR jp.control_case_zone = zones.zone_number)
+    )
+  );
+
+DROP POLICY IF EXISTS "head_all_departments_zones" ON public.zones;
+CREATE POLICY "head_all_departments_zones" ON public.zones
+  FOR ALL TO public
+  USING ((SELECT private.get_my_role()) = 'head');
+
+DROP POLICY IF EXISTS "zones_manage_admin_head" ON public.zones;
+CREATE POLICY "zones_manage_admin_head" ON public.zones
+  FOR ALL TO public
+  USING ((SELECT private.is_admin_or_head()));
+
+DROP POLICY IF EXISTS "zones_read_inspector" ON public.zones;
+CREATE POLICY "zones_read_inspector" ON public.zones
+  FOR SELECT TO public
+  USING (
+    (SELECT private.get_my_role()) = 'inspector'
+    AND id = (SELECT private.get_my_zone_id())
+  );
+
+DROP POLICY IF EXISTS "head_admin_manage_profiles" ON public.profiles;
+CREATE POLICY "head_admin_manage_profiles" ON public.profiles
+  FOR ALL TO public
+  USING ((SELECT private.is_admin_or_head()));
+
+DROP POLICY IF EXISTS "inspector_own_profile" ON public.profiles;
+CREATE POLICY "inspector_own_profile" ON public.profiles
+  FOR ALL TO public
+  USING ((SELECT auth.uid()) = id);
 
 -- ============================================================
 -- 12. RLS audit_logs: чтение — только администратор
@@ -1008,7 +1132,7 @@ CREATE POLICY "departments_admin_manage" ON public.departments
 DROP POLICY IF EXISTS "audit_logs_admin_read" ON public.audit_logs;
 CREATE POLICY "audit_logs_admin_read" ON public.audit_logs
   FOR SELECT TO authenticated
-  USING (private.get_my_role() = 'admin');
+  USING ((SELECT private.get_my_role()) = 'admin');
 
 -- ============================================================
 -- 13. Права доступа (RLS дополнительно ограничивает строки)
