@@ -867,6 +867,12 @@ DROP POLICY IF EXISTS "admin_head_manage_jp" ON public.legal_entities;
 DROP POLICY IF EXISTS "inspector_own_dept_jp" ON public.legal_entities;
 DROP POLICY IF EXISTS "department_head_manage_jp" ON public.legal_entities;
 DROP POLICY IF EXISTS "head_all_departments_jp" ON public.legal_entities;
+-- И собственные политики (на случай повторного запуска)
+DROP POLICY IF EXISTS "legal_entities_admin_all" ON public.legal_entities;
+DROP POLICY IF EXISTS "legal_entities_head_all" ON public.legal_entities;
+DROP POLICY IF EXISTS "legal_entities_department_head" ON public.legal_entities;
+DROP POLICY IF EXISTS "legal_entities_inspector" ON public.legal_entities;
+DROP POLICY IF EXISTS "legal_entities_viewer_read" ON public.legal_entities;
 
 CREATE POLICY "legal_entities_admin_all" ON public.legal_entities
   FOR ALL TO authenticated
