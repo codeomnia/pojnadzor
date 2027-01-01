@@ -139,6 +139,7 @@ export function ApartmentBuildingsPage() {
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Многоэтажки"
+// Cloudflare: ensuring proper JSX parsing
         subtitle="Реестр многоквартирных домов, нарушений и сроков контроля"
         icon={Landmark}
         tone="from-sky-500 to-cyan-500"
