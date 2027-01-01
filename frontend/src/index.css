@@ -72,10 +72,10 @@
     @apply bg-white/75 dark:bg-ink-950/75 backdrop-blur-xl border-ink-200/70 dark:border-ink-800/70;
   }
   .table-header {
-    @apply px-4 py-3 text-left text-[11px] font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider bg-ink-50/80 dark:bg-ink-900/60 border-b border-ink-200/80 dark:border-ink-800/80 whitespace-nowrap;
+    @apply px-4 py-3 text-left text-[11px] font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider bg-ink-50/80 dark:bg-ink-900/60 border border-b border-l border-ink-200 dark:border-ink-500/60 whitespace-nowrap;
   }
   .table-cell {
-    @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border-b border-ink-100 dark:border-ink-800/60;
+    @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border border-b border-l border-ink-200 dark:border-ink-500/60;
   }
   .section-title {
     @apply font-display text-xl font-extrabold tracking-tight text-ink-900 dark:text-white;

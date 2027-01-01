@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
@@ -15,7 +15,7 @@ import { isMissingSchemaError, normalizeLegacyMultistory, MULTISTORY_TABLE } fro
 type FilterValue = Department | 'Все';
 
 function TrafficLightBadge({ row }: { row: any }) {
-  const result = useMemo(() => getTrafficLight(row), [row]);
+  const result = getTrafficLight(row);
   const meta = TRAFFIC_LIGHT_META[result.status];
   return (
     <span
@@ -90,19 +90,21 @@ export function ApartmentBuildingsPage() {
 
   async function loadData() {
     setLoading(true);
+    let rows: any[] = [];
     try {
       // count: 'estimated' — быстро загружается, пагинация работает
-      rows = await fetchAllRows<any>(() => {
-        let query = supabase
-          .from(MULTISTORY_TABLE)
-          .select('*')
-          .order('department', { ascending: true })
-          .order('row_index', { ascending: true })
-          .order('id', { ascending: true });
+      try {
+        rows = await fetchAllRows<any>(() => {
+          let query = supabase
+            .from(MULTISTORY_TABLE)
+            .select('*')
+            .order('department', { ascending: true })
+            .order('row_index', { ascending: true })
+            .order('id', { ascending: true });
           if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
           if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
           return query;
-      }, 1000, 'estimated');
+        }, 1000, 'estimated');
       } catch (err) {
         // Совместимость до применения supabase/schema.sql: читаем старую
         // таблицу apartment_buildings и приводим поля к каноническим.
@@ -120,8 +122,12 @@ export function ApartmentBuildingsPage() {
         rows = legacyRows.map(normalizeLegacyMultistory);
       }
       setData(rows);
+    } catch (error) {
+      console.error(error);
+      setData([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   const filtered = data.filter(
@@ -129,7 +135,7 @@ export function ApartmentBuildingsPage() {
       (deptFilter === 'Все' || d.department === deptFilter) &&
       (!onlyAnomalies || d.has_data_anomaly === true)
   );
-  const redCount = useMemo(() => filtered.filter((d) => getTrafficLight(d).status === 'red').length, [filtered.length]);
+  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
   const onEnhancedControl = filtered.filter(
     (d) => d.enhanced_regime_1_until || d.enhanced_regime_2_until
@@ -139,7 +145,6 @@ export function ApartmentBuildingsPage() {
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Многоэтажки"
-// Cloudflare: ensuring proper JSX parsing
         subtitle="Реестр многоквартирных домов, нарушений и сроков контроля"
         icon={Landmark}
         tone="from-sky-500 to-cyan-500"
