@@ -21,6 +21,8 @@ interface Column<T> {
   key: keyof T;
   label: string;
   render?: (val: any, row: T) => React.ReactNode;
+  /** Значение для выгрузки в Excel, если колонка вычисляемая (светофор, аномалия и т. п.). */
+  exportValue?: (row: T) => string | number | null | undefined;
   /** Optional relative width weight for the desktop table layout. */
   width?: number;
 }
@@ -44,7 +46,8 @@ const COLUMN_WEIGHTS: Record<string, number> = {
   row_index: 4.5,
   department: 8,
   name: 19,
-  building_address: 16,
+  management_org_info: 15,
+  building_address: 14,
   address: 15,
   object_name: 15,
   factual_address: 14,
@@ -54,12 +57,21 @@ const COLUMN_WEIGHTS: Record<string, number> = {
   control_case_number: 7,
   plan_event_date: 8,
   prescription_deadline: 8,
+  prescription_due_date: 8,
   unscheduled_prescription_check: 8,
   work_suspension_date: 8,
   intensified_control_until: 8,
   intensified_control_check: 8,
+  enhanced_regime_1_until: 8,
+  enhanced_regime_2_until: 8,
+  enhanced_inspection_1_date: 8,
+  enhanced_inspection_2_date: 8,
   violations_found: 6,
   violations_fixed: 6,
+  violations_resolved: 6,
+  status_raw: 11,
+  traffic_light: 7,
+  has_data_anomaly: 7,
   admin_measures: 12,
   notes: 12,
   status: 7,
@@ -81,6 +93,7 @@ const COLUMN_WEIGHTS: Record<string, number> = {
   measures: 11,
   vmk_date: 8,
   floors: 5.5,
+  floors_count: 5.5,
 };
 
 function isEmpty(v: any) {
@@ -242,7 +255,7 @@ export function DataTable<T extends DataRow>({
           <ExportButton
             data={sorted}
             filename={exportFilename}
-            columns={columns as { key: string; label: string }[]}
+            columns={columns as any}
           />
         )}
       </div>

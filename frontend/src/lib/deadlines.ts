@@ -31,7 +31,13 @@ export type StatusCode = 'resolved' | 'in_progress' | 'partially_resolved' | 'un
 
 export interface DeadlineRecord {
   status_code?: string | null;
+  /** Каноническое поле «Многоэтажек» */
+  status_raw?: string | null;
+  /** Старое/совместимое поле статуса */
   status?: string | null;
+  /** Каноническое поле срока предписания «Многоэтажек» */
+  prescription_due_date?: string | null;
+  /** Срок предписания юр. лиц / совместимое представление */
   prescription_deadline?: string | null;
   unscheduled_prescription_check?: string | null;
   plan_event_date?: string | null;
@@ -43,6 +49,14 @@ export interface DeadlineRecord {
   /** Устаревшие названия колонок (совместимость) */
   intensified_control_until?: string | null;
   intensified_control_check?: string | null;
+}
+
+function statusTextOf(record: DeadlineRecord): string | null | undefined {
+  return record.status_raw ?? record.status;
+}
+
+function prescriptionDeadlineOf(record: DeadlineRecord): string | null | undefined {
+  return record.prescription_due_date ?? record.prescription_deadline;
 }
 
 export interface DeadlineReason {
@@ -203,8 +217,8 @@ export function getTrafficLight(
   let red = false;
   let amber = false;
 
-  const code = normalizeStatusCode(record.status_code, record.status);
-  const deadline = parseDateOnly(record.prescription_deadline);
+  const code = normalizeStatusCode(record.status_code, statusTextOf(record));
+  const deadline = parseDateOnly(prescriptionDeadlineOf(record));
   const followup = parseDateOnly(record.unscheduled_prescription_check);
   const plan = parseDateOnly(record.plan_event_date);
   const vmk = parseDateOnly(record.vmk_date);
@@ -359,18 +373,32 @@ export function getTrafficLight(
 
   /* ---------- ЗЕЛЁНЫЙ / итог ---------- */
 
-  if (!red && !amber && code === 'resolved') {
+  // Активный будущий срок усиленного режима без проведённой проверки
+  // не даёт «зелёный» даже при статусе resolved.
+  const activeFutureRegime = regimes.some(({ until, inspection }) => {
+    if (!until || inspection) return false;
+    return diffDays(today, until) >= 0;
+  });
+
+  if (!red && !amber && code === 'resolved' && !activeFutureRegime) {
     reasons.push({
       level: 'green',
       code: 'resolved',
       message: 'Нарушения устранены (либо не выявлены), активных сроков усиленного режима нет.',
+    });
+  } else if (!red && !amber && code === 'resolved' && activeFutureRegime) {
+    reasons.push({
+      level: 'info',
+      code: 'resolved_with_future_regime',
+      article: '8',
+      message: 'Нарушения устранены, но действует будущий срок усиленного режима без проведённой проверки.',
     });
   }
 
   let status: TrafficLight = 'neutral';
   if (red) status = 'red';
   else if (amber) status = 'amber';
-  else if (code === 'resolved') status = 'green';
+  else if (code === 'resolved' && !activeFutureRegime) status = 'green';
 
   const nearestDaysLeft = days.length > 0 ? Math.min(...days) : null;
 
@@ -400,13 +428,14 @@ export function getArticleHints(
   record: DeadlineRecord & {
     violations_found?: number | null;
     violations_fixed?: number | null;
+    violations_resolved?: number | null;
   },
   now: Date = new Date()
 ): ArticleHint[] {
   const today = startOfDay(now);
   const hints: ArticleHint[] = [];
-  const code = normalizeStatusCode(record.status_code, record.status);
-  const deadline = parseDateOnly(record.prescription_deadline);
+  const code = normalizeStatusCode(record.status_code, statusTextOf(record));
+  const deadline = parseDateOnly(prescriptionDeadlineOf(record));
   const plan = parseDateOnly(record.plan_event_date);
   const followup = parseDateOnly(record.unscheduled_prescription_check);
   const vmk = parseDateOnly(record.vmk_date);

@@ -201,7 +201,10 @@ npm run build    # сборка в dist/
 ## Схема БД, импорт и «светофор» сроков (этапы 2–4)
 
 ### 1. Применение SQL (вручную в Supabase SQL Editor)
-1. Выполнить `supabase/schema.sql` — идемпотентно: переименовывает `juridical_persons` → `legal_entities` (данные сохраняются), добавляет поля `enhanced_regime_1_until`, `enhanced_regime_2_until`, `enhanced_inspection_1_date`, `enhanced_inspection_2_date`, `status_raw`, `status_code`, `has_data_anomaly`, `anomaly_note`, `import_hash`, `department_id`; создаёт `departments`, `audit_logs`, совместимое представление `juridical_persons`, RLS для ролей `admin`, `head`, `department_head`, `inspector`, `viewer`.
+1. Выполнить `supabase/schema.sql` — идемпотентно:
+   - `juridical_persons` → `legal_entities` (данные сохраняются): поля `enhanced_regime_1_until`, `enhanced_regime_2_until`, `enhanced_inspection_1_date`, `enhanced_inspection_2_date`, `status_raw`, `status_code`, `has_data_anomaly`, `anomaly_note`, `import_hash`, `department_id`; совместимое представление `juridical_persons`;
+   - `apartment_buildings` → `multistory_buildings` (данные сохраняются): канонические поля листа «Многоэтажки» — `management_org_info`, `building_address`, `floors_count`, `vmk_date`, `violations_found` / `violations_resolved` (INTEGER) + `*_raw`, `prescription_due_date`, `enhanced_regime_1/2_until`, `enhanced_inspection_1/2_date`, `status_raw` + `status_code`, `notes`, `has_data_anomaly`, `anomaly_note`, `import_hash`, `department_id`, UNIQUE `(department_id, import_hash)`, индексы; совместимое автообновляемое представление `apartment_buildings`;
+   - `departments`, `audit_logs`, представление сроков `v_inspection_deadlines`, RLS для ролей `admin`, `head`, `department_head`, `inspector`, `viewer`.
 2. Выполнить `supabase/seed_departments.sql` — 8 подразделений и привязка существующих записей к `department_id`.
 3. Убедиться, что ранее применена миграция `supabase/migrations/006_department_head.sql` (роль `department_head`).
 
@@ -216,10 +219,12 @@ npm run import:data                # идемпотентный импорт в 
 - Читаются только листы «Юр. лица», «Многоэтажки», «Пожары», «Возгорания».
 - Двухстрочная шапка «Юр. лица» и «Многоэтажки» склеивается; данные берутся по каноническим позициям колонок.
 - `legal_entities`: upsert пачками по 500 по `(department_id, import_hash)`; старые строки без `import_hash` «усыновляются» по названию и позиции.
-- `apartment_buildings`, `fires`, `ignitions`: upsert по `(department, row_index)`.
-- Аномалии (`status_code = 'resolved'` при выявлено > устранено, `II-перевод` без `I-перевода`, `II-дата` без `I-даты`) сохраняются в `has_data_anomaly` / `anomaly_note` и не блокируют импорт.
+- `multistory_buildings`: upsert пачками по 500 по `(department_id, import_hash)`; старые строки без `import_hash` «усыновляются» по адресу дома и позиции (старая нумерация `row_index` отличалась на 1). Тексты нарушений сохраняются в `violations_found_raw` / `violations_resolved_raw`, числовые количества вычисляются из текста («без нарушений» → 0, перечень пунктов → число пунктов).
+- `fires`, `ignitions`: upsert по `(department, row_index)`.
+- Аномалии «Многоэтажек» (`status_code = 'resolved'` при выявлено > устранено, пустое «устранено» = 0; `II-перевод` без `I-перевода`; `II-дата` без `I-даты`; `I/II-дата` без соответствующего перевода и без даты ВМК; нераспознанные даты) сохраняются в `has_data_anomaly` / `anomaly_note` и не блокируют импорт. Аномалии юр. лиц проверяются аналогично.
 
 ### 3. Светофор и подсказки
 - `frontend/src/lib/deadlines.ts` — правила красный/жёлтый/зелёный по срокам (Закон ПМР, ред. 11.07.2026) и подсказки по ст. 7, 7-1, 8, 10.
-- Реестр «Юр. лица и ИП»: колонка «Светофор», бейдж «Данные», фильтр «Требует проверки данных» (`has_data_anomaly = true`).
-- Карточка проверки: блок «Светофор сроков», аномалии импорта, поля II этапа усиленного режима, рекомендательные подсказки по статьям.
+- Реестры «Юр. лица и ИП» и «Многоэтажки»: колонка «Светофор», бейдж «Данные», фильтр «Требует проверки данных» (`has_data_anomaly = true`), экспорт в `.xlsx` с русскими заголовками и читаемыми значениями светофора/аномалий.
+- Карточки проверки и многоэтажки: блок «Светофор сроков», аномалии импорта, поля II этапа усиленного режима (I/II-перевод, I/II-дата), рекомендательные подсказки по статьям (ст. 7, 7-1, 8, 10), роль `viewer` — только чтение.
+- До применения `schema.sql` реестр и карточка «Многоэтажек» работают через совместимый запрос к `apartment_buildings` (старые имена полей); после применения SQL используется `multistory_buildings`.

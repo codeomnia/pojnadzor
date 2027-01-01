@@ -5,7 +5,11 @@ import { Button } from '@/components/ui/button';
 interface ExportButtonProps {
   data: any[];
   filename: string;
-  columns?: { key: string; label: string }[];
+  columns?: {
+    key: string;
+    label: string;
+    exportValue?: (row: any) => string | number | null | undefined;
+  }[];
   disabled?: boolean;
 }
 
@@ -30,7 +34,10 @@ export function ExportButton({
     data.forEach((row) => {
       const rowData: any[] = (columns || Object.keys(row)).map((col) => {
         const key = typeof col === 'string' ? col : col.key;
-        let val = row[key];
+        let val =
+          typeof col !== 'string' && typeof col.exportValue === 'function'
+            ? col.exportValue(row)
+            : row[key];
         if (val === null || val === undefined) val = '';
         if (typeof val === 'object') val = JSON.stringify(val);
         return val;

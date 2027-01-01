@@ -10,15 +10,17 @@
  *     заголовкам вроде «Юр.  », пустым/искажённым шапкам);
  *   - status_raw хранит исходный текст, status_code — нормализованный код
  *     (resolved | in_progress | partially_resolved | unknown);
- *   - detectAnomalies() — мягкие проверки (не блокируют импорт):
- *       * status_code = 'resolved' при violations_found > violations_fixed;
- *       * II-перевод без I-перевода;
- *       * II-дата без I-даты;
- *   - legal_entities: upsert пачками по 500 с уникальностью
- *     (department_id, import_hash); для старых строк без import_hash
- *     выполняется «усыновление» по названию, чтобы не плодить дубли;
- *   - apartment_buildings / fires / ignitions: upsert пачками по 500
- *     по (department, row_index);
+ *   - detectAnomalies() / detectMultistoryAnomalies() — мягкие проверки
+ *     (не блокируют импорт):
+ *       * status_code = 'resolved' при выявлено > устранено;
+ *       * II-перевод без I-перевода; II-дата без I-даты;
+ *       * I/II-дата без соответствующего перевода и без даты ВМК;
+ *       * нераспознанные даты в полях «Многоэтажек»;
+ *   - legal_entities, multistory_buildings: upsert пачками по 500 с
+ *     уникальностью (department_id, import_hash); для старых строк без
+ *     import_hash выполняется «усыновление» (по названию / адресу дома и
+ *     позиции строки), чтобы не плодить дубли;
+ *   - fires / ignitions: upsert пачками по 500 по (department, row_index);
  *   - --dry-run: только чтение файлов и отчёт, без обращения к БД.
  *
  * Запуск:
@@ -385,6 +387,167 @@ export function anomalyKind(note: string): string {
 }
 
 /* ========================================================================== */
+/* «Многоэтажки»: разбор дат, количества нарушений и аномалий                */
+/* ========================================================================== */
+
+/** Текст с сохранением переносов строк (для raw-полей и подсчёта пунктов). */
+function rawMultilineText(value: unknown): string {
+  if (value == null || value === '') return '';
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
+  }
+  return String(value)
+    .replace(/\u00a0/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
+/** Есть ли в ячейке содержательный текст даты (не пусто и не прочерк). */
+function hasDateText(raw: string | null | undefined): boolean {
+  return Boolean(raw) && !/^[-–—.\s]+$/.test(String(raw));
+}
+
+/**
+ * Свободный разбор дат «Многоэтажек»: Excel-серии, Date, ISO,
+ * «09.08.2023 г.», «28..11.2023», несколько дат в ячейке (берём первую
+ * корректную), ведущие нули в годе («02024» → 2024), MM/DD при month > 12.
+ */
+export function parseMultistoryDate(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value === 'number') return excelSerialToIso(value);
+  if (typeof value !== 'string') return null;
+  const s = cleanText(value);
+  if (!s) return null;
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return n > 20000 && n < 60000 ? excelSerialToIso(n) : null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return isValidYmd(Number(s.slice(0, 4)), Number(s.slice(5, 7)), Number(s.slice(8, 10))) ? s : null;
+  }
+  const re = /(\d{1,2})\s*[.,\/\\-]+\s*(\d{1,2})\s*[.,\/\\-]+\s*(\d{2,5})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    let day = Number(m[1]);
+    let month = Number(m[2]);
+    const ys = m[3];
+    let year: number;
+    if (ys.length > 4) year = parseInt(ys.replace(/^0+(?=\d{4})/, ''), 10);
+    else if (ys.length === 2) year = 2000 + Number(ys);
+    else year = parseInt(ys, 10);
+    if (month > 12 && day <= 12) {
+      const tmp = day;
+      day = month;
+      month = tmp;
+    }
+    if (isValidYmd(year, month, day)) {
+      return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Число нарушений из свободного текста колонок «Выявлено»/«Устранено».
+ *   пусто → null; «-»/«.» → 0; «без нарушений» и синонимы → 0;
+ *   число или «N нарушений…» / «N устранено» → N;
+ *   перечень пунктов (маркеры -–—• в начале строки/после ;) → число пунктов;
+ *   иначе → число строк (без строк-примечаний в скобках), минимум 1.
+ */
+export function parseViolationCount(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.abs(Math.round(value)) : null;
+  }
+  const t = rawMultilineText(value);
+  if (!t) return null;
+  const num = t.match(/^-?\s*(\d+)(?:[.,]\d+)?$/);
+  if (num) return parseInt(num[1], 10);
+  const lead = t.match(/^(\d+)\s*(?:наруш|устран|ед\.|шт\.)/i);
+  if (lead) return parseInt(lead[1], 10);
+  if (/^[-–—.\s]+$/.test(t)) return 0;
+  if (/^(?:[-–—•]\s*)?(?:без нарушений|нарушений не выявлено|нарушения не выявлены|нарушений нет|не выявлено)[.!]?$/i.test(t)) {
+    return 0;
+  }
+  const bullets = t.match(/(?:^|[\n;])\s*[-–—•]\s*/g);
+  if (bullets && bullets.length > 0) return bullets.length;
+  const lines = t
+    .split(/\n+/)
+    .map((x) => x.trim())
+    .filter((x) => x !== '' && !x.startsWith('('));
+  return Math.max(1, lines.length);
+}
+
+export interface MultistoryDateCheck {
+  field: string;
+  raw: string | null;
+  date: string | null;
+}
+
+export interface MultistoryAnomalyInput {
+  status_code: StatusCode;
+  violations_found: number | null;
+  violations_resolved: number | null;
+  enhanced_regime_1_raw: string | null;
+  enhanced_regime_2_raw: string | null;
+  enhanced_inspection_1_raw: string | null;
+  enhanced_inspection_2_raw: string | null;
+  vmk_date_raw: string | null;
+  dateChecks?: MultistoryDateCheck[];
+}
+
+/**
+ * Мягкие проверки «Многоэтажек» (не блокируют импорт):
+ *   - resolved, но выявлено > устранено (пустое «устранено» = 0);
+ *   - II-перевод без I-перевода;
+ *   - II-дата без I-даты;
+ *   - I/II-дата без соответствующей даты перевода и без даты ВМК;
+ *   - нераспознанная дата в датовом поле (date_parse_failed).
+ */
+export function detectMultistoryAnomalies(input: MultistoryAnomalyInput): AnomalyResult {
+  const notes: string[] = [];
+  const resolved = input.violations_resolved ?? 0;
+
+  if (
+    input.status_code === 'resolved' &&
+    input.violations_found != null &&
+    input.violations_found > resolved
+  ) {
+    notes.push(
+      `status_resolved_but_found_gt_resolved (выявлено ${input.violations_found}, устранено ${resolved})`
+    );
+  }
+
+  if (input.enhanced_regime_2_raw && !input.enhanced_regime_1_raw) {
+    notes.push('ii_transfer_without_i_transfer');
+  }
+  if (input.enhanced_inspection_2_raw && !input.enhanced_inspection_1_raw) {
+    notes.push('ii_inspection_without_i_inspection');
+  }
+  if (input.enhanced_inspection_1_raw && !input.enhanced_regime_1_raw && !input.vmk_date_raw) {
+    notes.push('i_inspection_without_transfer_or_vmk');
+  }
+  if (input.enhanced_inspection_2_raw && !input.enhanced_regime_2_raw && !input.vmk_date_raw) {
+    notes.push('ii_inspection_without_transfer_or_vmk');
+  }
+
+  for (const check of input.dateChecks ?? []) {
+    if (check.raw && !check.date) {
+      notes.push(`date_parse_failed (${check.field}: «${check.raw}»)`);
+    }
+  }
+
+  return {
+    has_data_anomaly: notes.length > 0,
+    anomaly_note: notes.length > 0 ? notes.join('; ') : null,
+  };
+}
+
+/* ========================================================================== */
 /* Чтение листа и склейка шапки                                              */
 /* ========================================================================== */
 
@@ -633,50 +796,162 @@ function buildLegalEntities(
   return records;
 }
 
+export interface MultistoryRecord {
+  department: string;
+  department_id?: number | null;
+  row_index: number;
+  management_org_info: string | null;
+  building_address: string | null;
+  floors_count: number | null;
+  vmk_date: string | null;
+  violations_found: number | null;
+  violations_resolved: number | null;
+  violations_found_raw: string | null;
+  violations_resolved_raw: string | null;
+  prescription_due_date: string | null;
+  enhanced_regime_1_until: string | null;
+  enhanced_regime_2_until: string | null;
+  enhanced_inspection_1_date: string | null;
+  enhanced_inspection_2_date: string | null;
+  status_raw: string | null;
+  status_code: StatusCode;
+  notes: string | null;
+  has_data_anomaly: boolean;
+  anomaly_note: string | null;
+  import_hash: string;
+  source_file: string;
+  source_sheet: string;
+  source_row: number;
+  id?: string;
+}
+
 /**
  * «Многоэтажки»: A–N (0–13).
- *   A № | B name | C адрес дома | D этажность | E ВМК | F выявлено | G устранено |
- *   H срок предписания | I I-перевод | J II-перевод | K I-дата | L II-дата |
- *   M статус | N примечание
- * Нумерация row_index = seq + 1 — совместимость с прежним импортёром,
- * который считал строку подзаголовка первой строкой данных.
+ *   A № | B management_org_info | C адрес дома | D этажность | E ВМК |
+ *   F выявлено | G устранено | H срок предписания | I I-перевод | J II-перевод |
+ *   K I-дата | L II-дата | M статус | N примечание
+ * row_index = seq (порядковый номер содержательной строки листа, 1..N).
  */
-function buildApartmentBuildings(sheet: ParsedSheet): Record<string, unknown>[] {
-  const records: Record<string, unknown>[] = [];
+function buildMultistoryBuildings(
+  sheet: ParsedSheet,
+  anomalies: ImportAnomaly[]
+): MultistoryRecord[] {
+  const records: MultistoryRecord[] = [];
+  let seq = 0;
 
-  for (let idx = 0; idx < sheet.rows.length; idx++) {
-    const row = sheet.rows[idx].cells;
+  for (const { rowNumber, cells: row } of sheet.rows) {
     const status = normalizeStatus(row[12]);
-    const record = {
-      department: sheet.department,
-      // +2: совместимость с прежним импортёром (строка подзаголовка считалась первой)
-      row_index: idx + 2,
-      name: cleanText(row[1]) || null,
-      building_address: cleanText(row[2]) || null,
-      floors: toInt(row[3]),
-      vmk_date: toDate(row[4]),
-      violations_found: cleanText(row[5]) || null,
-      violations_fixed: cleanText(row[6]) || null,
-      prescription_deadline: toDate(row[7]),
-      intensified_control_until: toDate(row[8]),
-      intensified_control_check: toDate(row[10]),
-      status: status.raw,
-      notes: cleanText(row[13]) || null,
+    const managementOrg = cleanText(row[1]) || null;
+    const address = cleanText(row[2]) || null;
+    const floors = toInt(row[3]);
+    const notes = cleanText(row[13]) || null;
+
+    const dateField = (value: unknown, field: string): { date: string | null; raw: string | null; check: MultistoryDateCheck } => {
+      const rawTextValue = rawText(value);
+      const date = parseMultistoryDate(value);
+      const raw = hasDateText(rawTextValue) ? rawTextValue : null;
+      return { date, raw, check: { field, raw, date } };
     };
+
+    const vmk = dateField(row[4], 'vmk_date');
+    const due = dateField(row[7], 'prescription_due_date');
+    const regime1 = dateField(row[8], 'enhanced_regime_1_until');
+    const regime2 = dateField(row[9], 'enhanced_regime_2_until');
+    const inspection1 = dateField(row[10], 'enhanced_inspection_1_date');
+    const inspection2 = dateField(row[11], 'enhanced_inspection_2_date');
+
+    const violationsFound = parseViolationCount(row[5]);
+    const fixedTextClean = cleanText(row[6]);
+    let violationsResolved = parseViolationCount(row[6]);
+    if (
+      fixedTextClean &&
+      /устранены?\s+в\s+полном\s+об[её]ме/i.test(fixedTextClean) &&
+      fixedTextClean.length < 60
+    ) {
+      violationsResolved = violationsFound;
+    }
+    const violationsFoundRaw = rawMultilineText(row[5]) || null;
+    const violationsResolvedRaw = rawMultilineText(row[6]) || null;
+
     const meaningful =
-      record.name ||
-      record.building_address ||
-      record.floors != null ||
-      record.vmk_date ||
-      record.violations_found ||
-      record.violations_fixed ||
-      record.prescription_deadline ||
-      record.intensified_control_until ||
-      record.intensified_control_check ||
-      record.status ||
-      record.notes;
+      managementOrg ||
+      address ||
+      floors != null ||
+      vmk.date ||
+      vmk.raw ||
+      violationsFound != null ||
+      violationsResolved != null ||
+      violationsFoundRaw ||
+      violationsResolvedRaw ||
+      due.date ||
+      due.raw ||
+      regime1.date ||
+      regime1.raw ||
+      regime2.date ||
+      regime2.raw ||
+      inspection1.date ||
+      inspection1.raw ||
+      inspection2.date ||
+      inspection2.raw ||
+      status.raw ||
+      notes;
     if (!meaningful) continue;
-    records.push(record);
+
+    const anomaly = detectMultistoryAnomalies({
+      status_code: status.code,
+      violations_found: violationsFound,
+      violations_resolved: violationsResolved,
+      enhanced_regime_1_raw: regime1.raw,
+      enhanced_regime_2_raw: regime2.raw,
+      enhanced_inspection_1_raw: inspection1.raw,
+      enhanced_inspection_2_raw: inspection2.raw,
+      vmk_date_raw: vmk.raw,
+      dateChecks: [vmk.check, due.check, regime1.check, regime2.check, inspection1.check, inspection2.check],
+    });
+
+    seq += 1;
+    if (anomaly.has_data_anomaly && anomaly.anomaly_note) {
+      for (const note of anomaly.anomaly_note.split('; ')) {
+        anomalies.push({
+          department: sheet.department,
+          sourceRow: rowNumber,
+          kind: anomalyKind(note),
+          note,
+        });
+      }
+    }
+
+    records.push({
+      department: sheet.department,
+      row_index: seq,
+      management_org_info: managementOrg,
+      building_address: address,
+      floors_count: floors,
+      vmk_date: vmk.date,
+      violations_found: violationsFound,
+      violations_resolved: violationsResolved,
+      violations_found_raw: violationsFoundRaw,
+      violations_resolved_raw: violationsResolvedRaw,
+      prescription_due_date: due.date,
+      enhanced_regime_1_until: regime1.date,
+      enhanced_regime_2_until: regime2.date,
+      enhanced_inspection_1_date: inspection1.date,
+      enhanced_inspection_2_date: inspection2.date,
+      status_raw: status.raw,
+      status_code: status.code,
+      notes,
+      has_data_anomaly: anomaly.has_data_anomaly,
+      anomaly_note: anomaly.anomaly_note,
+      import_hash: makeImportHash(
+        sheet.department,
+        sheet.target,
+        rowNumber,
+        `${address ?? ''}|${managementOrg ?? ''}`
+      ),
+      source_file: sheet.file,
+      source_sheet: sheet.sheetName,
+      source_row: rowNumber,
+    });
   }
 
   return records;
@@ -793,7 +1068,7 @@ interface FileResult {
     omitted: number;
   }[];
   legalEntities: LegalEntityRecord[];
-  apartmentBuildings: Record<string, unknown>[];
+  multistoryBuildings: MultistoryRecord[];
   fires: Record<string, unknown>[];
   ignitions: Record<string, unknown>[];
   anomalies: ImportAnomaly[];
@@ -807,7 +1082,7 @@ function parseWorkbookFile(file: string, department: string, dataDir: string): F
     missing: false,
     sheets: [],
     legalEntities: [],
-    apartmentBuildings: [],
+    multistoryBuildings: [],
     fires: [],
     ignitions: [],
     anomalies: [],
@@ -838,8 +1113,8 @@ function parseWorkbookFile(file: string, department: string, dataDir: string): F
         break;
       }
       case 'Многоэтажки': {
-        const recs = buildApartmentBuildings(parsed);
-        result.apartmentBuildings.push(...recs);
+        const recs = buildMultistoryBuildings(parsed, result.anomalies);
+        result.multistoryBuildings.push(...recs);
         kept = recs.length;
         imported = recs.length;
         break;
@@ -1077,6 +1352,127 @@ async function writeLegalEntities(
   return { written: adopted + inserted, adopted, inserted };
 }
 
+interface ExistingMultistoryRow {
+  id: string;
+  row_index: number;
+  building_address: string | null;
+  import_hash: string | null;
+}
+
+async function fetchExistingMultistoryRows(supabase: any, departmentId: number): Promise<ExistingMultistoryRow[]> {
+  const all: ExistingMultistoryRow[] = [];
+  const page = 1000;
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('multistory_buildings')
+      .select('id, row_index, building_address, import_hash')
+      .eq('department_id', departmentId)
+      .order('row_index', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    all.push(...((data ?? []) as ExistingMultistoryRow[]));
+    if (!data || data.length < page) break;
+    from += page;
+  }
+  return all;
+}
+
+function addressKey(address: string | null): string {
+  return cleanText(address).toLowerCase().replace(/ё/g, 'е');
+}
+
+/**
+ * Запись multistory_buildings пачками по 500:
+ *   1) строки с уже известным import_hash обновляются по UNIQUE (department_id, import_hash);
+ *   2) старые строки без import_hash «усыновляются» по адресу дома и позиции
+ *      (старый импортёр нумеровал row_index на 1 больше: idx + 2), обновление по id;
+ *   3) остальные вставляются с конфликтом по (department_id, import_hash).
+ */
+async function writeMultistoryBuildings(
+  supabase: any,
+  records: MultistoryRecord[],
+  deptMap: Map<string, number>
+): Promise<{ written: number; adopted: number; inserted: number }> {
+  const byDept = new Map<string, MultistoryRecord[]>();
+  for (const r of records) {
+    r.department_id = deptMap.get(cleanText(r.department)) ?? null;
+    if (!byDept.has(r.department)) byDept.set(r.department, []);
+    byDept.get(r.department)!.push(r);
+  }
+
+  let adopted = 0;
+  const toUpsertHash: MultistoryRecord[] = [];
+
+  for (const [department, deptRecords] of byDept) {
+    const deptId = deptMap.get(cleanText(department));
+    if (deptId == null) {
+      throw new Error(`Подразделение «${department}» отсутствует в departments. Выполните supabase/seed_departments.sql.`);
+    }
+    const existing = await fetchExistingMultistoryRows(supabase, deptId);
+    const existingHashes = new Set(existing.map((r) => r.import_hash).filter(Boolean) as string[]);
+
+    const legacyByAddress = new Map<string, ExistingMultistoryRow[]>();
+    for (const row of existing) {
+      if (row.import_hash) continue;
+      const key = addressKey(row.building_address);
+      if (!legacyByAddress.has(key)) legacyByAddress.set(key, []);
+      legacyByAddress.get(key)!.push(row);
+    }
+
+    const deptAdopted: MultistoryRecord[] = [];
+    for (const rec of deptRecords) {
+      if (existingHashes.has(rec.import_hash)) {
+        toUpsertHash.push(rec);
+        continue;
+      }
+      const candidates = legacyByAddress.get(addressKey(rec.building_address)) ?? [];
+      if (candidates.length === 0) {
+        toUpsertHash.push(rec);
+        continue;
+      }
+      // Старая нумерация: row_index = idx + 2, новая: seq = idx + 1 → сначала
+      // ищем rec.row_index + 1 / rec.row_index, иначе берём первую оставшуюся
+      // строку с тем же адресом (кандидаты отсортированы по row_index),
+      // чтобы не оставлять дублей из-за сдвига нумерации после пустых строк.
+      let match = candidates.find((c) => c.row_index === rec.row_index + 1);
+      if (!match) match = candidates.find((c) => c.row_index === rec.row_index);
+      if (!match) match = candidates[0];
+      if (!match) {
+        toUpsertHash.push(rec);
+        continue;
+      }
+      rec.id = match.id;
+      legacyByAddress.set(
+        addressKey(rec.building_address),
+        (legacyByAddress.get(addressKey(rec.building_address)) ?? []).filter((c) => c.id !== match!.id)
+      );
+      deptAdopted.push(rec);
+      adopted += 1;
+    }
+
+    if (deptAdopted.length > 0) {
+      for (let i = 0; i < deptAdopted.length; i += CHUNK_SIZE) {
+        const chunk = deptAdopted.slice(i, i + CHUNK_SIZE);
+        const { error } = await supabase.from('multistory_buildings').upsert(chunk, { onConflict: 'id' });
+        if (error) {
+          throw new Error(`upsert multistory_buildings (adoption), ${department}, строки ${i + 1}–${i + chunk.length}: ${error.message}`);
+        }
+      }
+    }
+  }
+
+  const inserted = await upsertChunked(
+    supabase,
+    'multistory_buildings',
+    toUpsertHash as unknown as Record<string, unknown>[],
+    'department_id,import_hash'
+  );
+
+  return { written: adopted + inserted, adopted, inserted };
+}
+
 /* ========================================================================== */
 /* Отчёт                                                                      */
 /* ========================================================================== */
@@ -1113,9 +1509,13 @@ function printAnomalyReport(all: FileResult[]): void {
     byKind.get(a.kind)!.push(a);
   }
   const titles: Record<string, string> = {
-    status_resolved_but_found_gt_fixed: 'статус resolved, но выявлено > устранено',
+    status_resolved_but_found_gt_fixed: 'статус resolved, но выявлено > устранено (юр. лица)',
+    status_resolved_but_found_gt_resolved: 'статус resolved, но выявлено > устранено (многоэтажки)',
     ii_transfer_without_i_transfer: 'II-перевод без I-перевода',
     ii_inspection_without_i_inspection: 'II-дата без I-даты',
+    i_inspection_without_transfer_or_vmk: 'I-дата без I-перевода и без ВМК',
+    ii_inspection_without_transfer_or_vmk: 'II-дата без II-перевода и без ВМК',
+    date_parse_failed: 'нераспознанная дата в поле срока/ВМК',
   };
   for (const [kind, list] of byKind) {
     console.log(`\n  ${titles[kind] ?? kind}: ${list.length}`);
@@ -1131,7 +1531,7 @@ function printTotals(results: FileResult[]): void {
   const totals = {
     files: results.filter((r) => !r.missing).length,
     legalEntities: results.reduce((s, r) => s + r.legalEntities.length, 0),
-    apartmentBuildings: results.reduce((s, r) => s + r.apartmentBuildings.length, 0),
+    multistoryBuildings: results.reduce((s, r) => s + r.multistoryBuildings.length, 0),
     fires: results.reduce((s, r) => s + r.fires.length, 0),
     ignitions: results.reduce((s, r) => s + r.ignitions.length, 0),
     anomalies: results.reduce((s, r) => s + r.anomalies.length, 0),
@@ -1141,7 +1541,7 @@ function printTotals(results: FileResult[]): void {
   console.log('='.repeat(78));
   console.log(`  Файлов обработано:      ${totals.files}`);
   console.log(`  Юр. лица:               ${totals.legalEntities}`);
-  console.log(`  Многоэтажки:            ${totals.apartmentBuildings}`);
+  console.log(`  Многоэтажки:            ${totals.multistoryBuildings}`);
   console.log(`  Пожары:                 ${totals.fires}`);
   console.log(`  Возгорания:             ${totals.ignitions}`);
   console.log(`  Аномалий (строк-признаков): ${totals.anomalies}`);
@@ -1186,7 +1586,7 @@ async function main(): Promise<void> {
 
   console.log('\n[DB] Запись данных...');
   const legalEntities = results.flatMap((r) => r.legalEntities);
-  const apartmentBuildings = results.flatMap((r) => r.apartmentBuildings);
+  const multistoryBuildings = results.flatMap((r) => r.multistoryBuildings);
   const fires = results.flatMap((r) => r.fires);
   const ignitions = results.flatMap((r) => r.ignitions);
 
@@ -1199,8 +1599,8 @@ async function main(): Promise<void> {
   const legalRes = await writeLegalEntities(supabase, legalEntities, deptMap, zonesMap);
   console.log(`  legal_entities: ${legalRes.written} (обновлено/усыновлено старых: ${legalRes.adopted}, вставлено/обновлено по hash: ${legalRes.inserted})`);
 
-  const abCount = await upsertChunked(supabase, 'apartment_buildings', apartmentBuildings, 'department,row_index');
-  console.log(`  apartment_buildings: ${abCount}`);
+  const multistoryRes = await writeMultistoryBuildings(supabase, multistoryBuildings, deptMap);
+  console.log(`  multistory_buildings: ${multistoryRes.written} (усыновлено старых: ${multistoryRes.adopted}, вставлено/обновлено по hash: ${multistoryRes.inserted})`);
   const firesCount = await upsertChunked(supabase, 'fires', fires, 'department,row_index');
   console.log(`  fires: ${firesCount}`);
   const ignitionsCount = await upsertChunked(supabase, 'ignitions', ignitions, 'department,row_index');

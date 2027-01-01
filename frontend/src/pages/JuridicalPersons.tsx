@@ -49,8 +49,24 @@ const COLUMNS = [
   { key: 'violations_found', label: 'Наруш. выявлено' },
   { key: 'violations_fixed', label: 'Наруш. устранено' },
   { key: 'status', label: 'Статус' },
-  { key: 'traffic_light', label: 'Светофор', render: (_val: any, row: any) => <TrafficLightBadge row={row} /> },
-  { key: 'has_data_anomaly', label: 'Данные', render: (_val: any, row: any) => <AnomalyBadge row={row} /> },
+  {
+    key: 'traffic_light',
+    label: 'Светофор',
+    render: (_val: any, row: any) => <TrafficLightBadge row={row} />,
+    exportValue: (row: any) => {
+      const result = getTrafficLight(row);
+      const meta = TRAFFIC_LIGHT_META[result.status];
+      const reasons = result.reasons.map((r) => r.message).join('; ');
+      return reasons ? `${meta.label}: ${reasons}` : meta.label;
+    },
+  },
+  {
+    key: 'has_data_anomaly',
+    label: 'Данные',
+    render: (_val: any, row: any) => <AnomalyBadge row={row} />,
+    exportValue: (row: any) =>
+      row.has_data_anomaly ? `Проверить: ${row.anomaly_note || 'данные требуют проверки'}` : '—',
+  },
 ];
 
 export function JuridicalPersonsPage() {

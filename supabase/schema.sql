@@ -18,6 +18,16 @@
 --        - индексы по срокам.
 --   3. Совместимое представление juridical_persons (только чтение/запись
 --      через автообновляемое представление) для существующего фронтенда.
+--   3b. Многоэтажки: переименовывает физическую таблицу apartment_buildings →
+--      multistory_buildings (данные сохраняются) и приводит её к каноническим
+--      полям листа «Многоэтажки»:
+--        - management_org_info, building_address, floors_count, vmk_date,
+--          violations_found / violations_resolved (INTEGER) + *_raw,
+--          prescription_due_date, enhanced_regime_1/2_until,
+--          enhanced_inspection_1/2_date, status_raw + status_code,
+--          notes, has_data_anomaly + anomaly_note, import_hash,
+--          department_id, UNIQUE (department_id, import_hash), индексы;
+--      совместимое автообновляемое представление apartment_buildings.
 --   4. RLS: admin — полный доступ, head — все подразделения,
 --      department_head — свои подразделения (СВПЧ - 8 + ОВПП Днестровск),
 --      inspector — своё подразделение/зона, viewer — только чтение.
@@ -177,6 +187,315 @@ WHERE enhanced_regime_1_until IS NULL AND intensified_control_until IS NOT NULL;
 UPDATE public.legal_entities
 SET enhanced_inspection_1_date = intensified_control_check
 WHERE enhanced_inspection_1_date IS NULL AND intensified_control_check IS NOT NULL;
+
+-- ============================================================
+-- 3b. multistory_buildings («Многоэтажки»)
+-- ============================================================
+
+-- Переименовываем физическую таблицу apartment_buildings → multistory_buildings
+-- (данные сохраняются). Если apartment_buildings — представление совместимости
+-- от предыдущего запуска schema.sql, удаляем его (пересоздадим ниже).
+DO $$
+DECLARE
+  v_kind "char";
+BEGIN
+  SELECT c.relkind INTO v_kind
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relname = 'apartment_buildings';
+
+  IF v_kind = 'r' AND to_regclass('public.multistory_buildings') IS NULL THEN
+    ALTER TABLE public.apartment_buildings RENAME TO multistory_buildings;
+  ELSIF v_kind = 'v' THEN
+    EXECUTE 'DROP VIEW public.apartment_buildings CASCADE';
+  END IF;
+END $$;
+
+-- Старое представление сроков зависит от колонок apartment_buildings —
+-- пересоздаём его в конце скрипта (раздел 7).
+DROP VIEW IF EXISTS public.v_inspection_deadlines;
+
+CREATE TABLE IF NOT EXISTS public.multistory_buildings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  department TEXT NOT NULL,
+  department_id INTEGER REFERENCES public.departments(id) ON DELETE SET NULL,
+  row_index INTEGER NOT NULL,
+  management_org_info TEXT,
+  building_address TEXT,
+  floors_count INTEGER,
+  vmk_date DATE,
+  violations_found INTEGER,
+  violations_resolved INTEGER,
+  violations_found_raw TEXT,
+  violations_resolved_raw TEXT,
+  prescription_due_date DATE,
+  enhanced_regime_1_until DATE,
+  enhanced_regime_2_until DATE,
+  enhanced_inspection_1_date DATE,
+  enhanced_inspection_2_date DATE,
+  status_raw TEXT,
+  status_code TEXT,
+  notes TEXT,
+  has_data_anomaly BOOLEAN NOT NULL DEFAULT FALSE,
+  anomaly_note TEXT,
+  import_hash TEXT,
+  source_file TEXT,
+  source_sheet TEXT,
+  source_row INTEGER,
+  zone_id INTEGER REFERENCES public.zones(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Миграция старой структуры apartment_buildings (idempotent).
+-- Исходные текстовые значения нарушений сохраняются в *_raw.
+DO $$
+DECLARE
+  v_type TEXT;
+BEGIN
+  -- name → management_org_info
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'name'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS management_org_info TEXT;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET management_org_info = COALESCE(management_org_info, name)
+             WHERE management_org_info IS NULL AND name IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN name;
+  END IF;
+
+  -- floors → floors_count
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'floors'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS floors_count INTEGER;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET floors_count = COALESCE(floors_count, floors)
+             WHERE floors_count IS NULL AND floors IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN floors;
+  END IF;
+
+  -- violations_found (TEXT) → violations_found_raw + violations_found INTEGER
+  SELECT data_type INTO v_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'violations_found';
+
+  IF v_type IS NOT NULL AND v_type NOT IN ('integer', 'bigint', 'smallint') THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_found_raw TEXT;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET violations_found_raw = COALESCE(violations_found_raw, violations_found::text)
+             WHERE violations_found_raw IS NULL AND violations_found IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN violations_found;
+  END IF;
+  ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_found INTEGER;
+  ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_found_raw TEXT;
+
+  -- violations_fixed (TEXT) → violations_resolved_raw + violations_resolved INTEGER
+  SELECT data_type INTO v_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'violations_fixed';
+
+  IF v_type IS NOT NULL THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved INTEGER;
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved_raw TEXT;
+    IF v_type IN ('integer', 'bigint', 'smallint') THEN
+      EXECUTE 'UPDATE public.multistory_buildings
+               SET violations_resolved = COALESCE(violations_resolved, violations_fixed::integer)
+               WHERE violations_resolved IS NULL AND violations_fixed IS NOT NULL';
+    ELSE
+      EXECUTE 'UPDATE public.multistory_buildings
+               SET violations_resolved_raw = COALESCE(violations_resolved_raw, violations_fixed::text)
+               WHERE violations_resolved_raw IS NULL AND violations_fixed IS NOT NULL';
+    END IF;
+    ALTER TABLE public.multistory_buildings DROP COLUMN violations_fixed;
+  END IF;
+  ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved INTEGER;
+  ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved_raw TEXT;
+
+  -- prescription_deadline → prescription_due_date
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'prescription_deadline'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS prescription_due_date DATE;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET prescription_due_date = COALESCE(prescription_due_date, prescription_deadline)
+             WHERE prescription_due_date IS NULL AND prescription_deadline IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN prescription_deadline;
+  END IF;
+
+  -- intensified_control_until → enhanced_regime_1_until
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'intensified_control_until'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_regime_1_until DATE;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET enhanced_regime_1_until = COALESCE(enhanced_regime_1_until, intensified_control_until)
+             WHERE enhanced_regime_1_until IS NULL AND intensified_control_until IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN intensified_control_until;
+  END IF;
+
+  -- intensified_control_check → enhanced_inspection_1_date
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'intensified_control_check'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_inspection_1_date DATE;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET enhanced_inspection_1_date = COALESCE(enhanced_inspection_1_date, intensified_control_check)
+             WHERE enhanced_inspection_1_date IS NULL AND intensified_control_check IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN intensified_control_check;
+  END IF;
+
+  -- status → status_raw
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'multistory_buildings' AND column_name = 'status'
+  ) THEN
+    ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS status_raw TEXT;
+    EXECUTE 'UPDATE public.multistory_buildings
+             SET status_raw = COALESCE(status_raw, status)
+             WHERE status_raw IS NULL AND status IS NOT NULL';
+    ALTER TABLE public.multistory_buildings DROP COLUMN status;
+  END IF;
+END $$;
+
+-- Дополняем недостающие канонические колонки
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS department_id INTEGER REFERENCES public.departments(id) ON DELETE SET NULL;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS management_org_info TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS building_address TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS floors_count INTEGER;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS vmk_date DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_found INTEGER;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved INTEGER;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_found_raw TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS violations_resolved_raw TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS prescription_due_date DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_regime_1_until DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_regime_2_until DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_inspection_1_date DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_inspection_2_date DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS status_raw TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS status_code TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS notes TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS has_data_anomaly BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS anomaly_note TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS import_hash TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS source_file TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS source_sheet TEXT;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS source_row INTEGER;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES public.zones(id) ON DELETE SET NULL;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+-- Числовая оценка старых текстовых значений нарушений (до обязательного
+-- повторного импорта): простое число, прочерк или «без нарушений» → число.
+UPDATE public.multistory_buildings
+SET violations_found = CASE
+      WHEN btrim(violations_found_raw) ~ '^[0-9]+$' THEN btrim(violations_found_raw)::integer
+      WHEN btrim(violations_found_raw) ~ '^[-–—.\s]+$' THEN 0
+      WHEN lower(btrim(violations_found_raw)) ~ '^(без нарушений|нарушений не выявлено|нарушения не выявлены|нарушений нет|не выявлено)[.!]?$' THEN 0
+      ELSE violations_found
+    END
+WHERE violations_found IS NULL AND violations_found_raw IS NOT NULL;
+
+UPDATE public.multistory_buildings
+SET violations_resolved = CASE
+      WHEN btrim(violations_resolved_raw) ~ '^[0-9]+$' THEN btrim(violations_resolved_raw)::integer
+      WHEN btrim(violations_resolved_raw) ~ '^[-–—.\s]+$' THEN 0
+      WHEN lower(btrim(violations_resolved_raw)) ~ '^(без нарушений|нарушений не выявлено|нарушения не выявлены|нарушений нет|не выявлено)[.!]?$' THEN 0
+      WHEN violations_found IS NOT NULL
+           AND char_length(btrim(violations_resolved_raw)) < 60
+           AND lower(btrim(violations_resolved_raw)) ~ 'устранены? в полном объ[её]ме' THEN violations_found
+      ELSE violations_resolved
+    END
+WHERE violations_resolved IS NULL AND violations_resolved_raw IS NOT NULL;
+
+-- Ограничение допустимых значений статуса
+ALTER TABLE public.multistory_buildings DROP CONSTRAINT IF EXISTS multistory_buildings_status_code_check;
+ALTER TABLE public.multistory_buildings ADD CONSTRAINT multistory_buildings_status_code_check
+  CHECK (status_code IS NULL OR status_code IN ('resolved', 'in_progress', 'partially_resolved', 'unknown'));
+
+-- Бэкфилл статусов и привязка к справочнику подразделений
+UPDATE public.multistory_buildings
+SET status_code = public.normalize_status_code(status_raw)
+WHERE status_code IS NULL;
+
+UPDATE public.multistory_buildings mb
+SET department_id = d.id
+FROM public.departments d
+WHERE mb.department_id IS NULL AND btrim(mb.department) = d.name;
+
+-- Индексы (старые индексы apartment_buildings удаляем)
+DROP INDEX IF EXISTS public.uq_apartment_buildings_dept_row;
+DROP INDEX IF EXISTS public.uq_multistory_buildings_dept_row;
+DROP INDEX IF EXISTS public.idx_apartment_buildings_dept;
+DROP INDEX IF EXISTS public.idx_apartment_buildings_zone;
+DROP INDEX IF EXISTS public.idx_ab_prescription_deadline;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_multistory_buildings_department_import_hash
+  ON public.multistory_buildings(department_id, import_hash);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_department ON public.multistory_buildings(department);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_department_id ON public.multistory_buildings(department_id);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_department_status ON public.multistory_buildings(department_id, status_code);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_prescription_due_date ON public.multistory_buildings(prescription_due_date);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_enhanced_1_until ON public.multistory_buildings(enhanced_regime_1_until);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_enhanced_2_until ON public.multistory_buildings(enhanced_regime_2_until);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_has_anomaly ON public.multistory_buildings(has_data_anomaly) WHERE has_data_anomaly = TRUE;
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_zone ON public.multistory_buildings(zone_id);
+CREATE INDEX IF NOT EXISTS idx_multistory_buildings_dept_row ON public.multistory_buildings(department, row_index);
+
+-- Триггер: синхронизация department_id / department, статуса и updated_at
+CREATE OR REPLACE FUNCTION public.multistory_buildings_before_write()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  -- department_id ↔ department
+  IF TG_OP = 'UPDATE' AND NEW.department IS DISTINCT FROM OLD.department THEN
+    SELECT d.id INTO NEW.department_id
+    FROM public.departments d
+    WHERE d.name = btrim(NEW.department)
+    LIMIT 1;
+  ELSIF NEW.department_id IS NULL AND NEW.department IS NOT NULL THEN
+    SELECT d.id INTO NEW.department_id
+    FROM public.departments d
+    WHERE d.name = btrim(NEW.department)
+    LIMIT 1;
+  END IF;
+  IF (NEW.department IS NULL OR btrim(NEW.department) = '') AND NEW.department_id IS NOT NULL THEN
+    SELECT d.name INTO NEW.department
+    FROM public.departments d
+    WHERE d.id = NEW.department_id;
+  END IF;
+
+  -- status_code всегда пересчитывается из status_raw
+  IF TG_OP = 'INSERT' THEN
+    NEW.status_code := public.normalize_status_code(NEW.status_raw);
+  ELSIF NEW.status_code IS NULL OR NEW.status_raw IS DISTINCT FROM OLD.status_raw THEN
+    NEW.status_code := public.normalize_status_code(NEW.status_raw);
+  END IF;
+
+  IF NEW.id IS NULL THEN
+    NEW.id := gen_random_uuid();
+  END IF;
+  NEW.updated_at := NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_multistory_buildings_before_write ON public.multistory_buildings;
+CREATE TRIGGER trg_multistory_buildings_before_write
+  BEFORE INSERT OR UPDATE ON public.multistory_buildings
+  FOR EACH ROW EXECUTE FUNCTION public.multistory_buildings_before_write();
+
+COMMENT ON TABLE public.multistory_buildings IS
+  'Многоэтажные дома (лист «Многоэтажки»): реестр, сроки и усиленный режим контроля';
 
 -- ============================================================
 -- 4. Индексы
@@ -358,6 +677,30 @@ FROM public.legal_entities;
 
 ALTER VIEW public.juridical_persons SET (security_invoker = true);
 
+-- Совместимое представление apartment_buildings (старые имена колонок).
+-- Простое представление над одной таблицей → автообновляемое;
+-- security_invoker → RLS multistory_buildings применяется к вызывающему.
+CREATE OR REPLACE VIEW public.apartment_buildings AS
+SELECT
+  id, department, department_id, row_index,
+  management_org_info, management_org_info AS name,
+  building_address,
+  floors_count, floors_count AS floors,
+  vmk_date,
+  violations_found, violations_resolved, violations_resolved AS violations_fixed,
+  violations_found_raw, violations_resolved_raw,
+  prescription_due_date, prescription_due_date AS prescription_deadline,
+  enhanced_regime_1_until, enhanced_regime_1_until AS intensified_control_until,
+  enhanced_regime_2_until,
+  enhanced_inspection_1_date, enhanced_inspection_1_date AS intensified_control_check,
+  enhanced_inspection_2_date,
+  status_raw, status_raw AS status, status_code,
+  notes, has_data_anomaly, anomaly_note, import_hash,
+  source_file, source_sheet, source_row, zone_id, created_at, updated_at
+FROM public.multistory_buildings;
+
+ALTER VIEW public.apartment_buildings SET (security_invoker = true);
+
 -- ============================================================
 -- 7. Представление сроков (совместимое + новые поля в конце)
 -- ============================================================
@@ -377,14 +720,17 @@ FROM public.legal_entities WHERE prescription_deadline IS NOT NULL
 UNION ALL
 
 SELECT
-  id, department, zone_id, 'apartment_building' AS entity_type, row_index, name,
+  id, department, zone_id, 'multistory_building' AS entity_type, row_index,
+  management_org_info AS name,
   vmk_date AS inspection_date,
-  prescription_deadline AS act_deadline,
-  add_working_days(prescription_deadline, 10) AS plan_act_deadline,
-  add_working_days(prescription_deadline, 3) AS unscheduled_act_deadline,
-  intensified_control_until, status, created_at,
-  NULL::text, NULL::date, NULL::date, NULL::date, NULL::date, FALSE
-FROM public.apartment_buildings WHERE prescription_deadline IS NOT NULL;
+  prescription_due_date AS act_deadline,
+  add_working_days(prescription_due_date, 10) AS plan_act_deadline,
+  add_working_days(prescription_due_date, 3) AS unscheduled_act_deadline,
+  enhanced_regime_1_until AS intensified_control_until,
+  status_raw AS status, created_at,
+  status_code, enhanced_regime_1_until, enhanced_regime_2_until,
+  enhanced_inspection_1_date, enhanced_inspection_2_date, has_data_anomaly
+FROM public.multistory_buildings WHERE prescription_due_date IS NOT NULL;
 
 ALTER VIEW public.v_inspection_deadlines SET (security_invoker = true);
 GRANT SELECT ON public.v_inspection_deadlines TO authenticated;
@@ -565,12 +911,69 @@ CREATE POLICY "legal_entities_viewer_read" ON public.legal_entities
   USING (private.get_my_role() = 'viewer');
 
 -- ============================================================
+-- 10b. RLS multistory_buildings («Многоэтажки»)
+-- ============================================================
+ALTER TABLE public.multistory_buildings ENABLE ROW LEVEL SECURITY;
+
+-- Снимаем политики, унаследованные от старой таблицы apartment_buildings
+DROP POLICY IF EXISTS "admin_all" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "admin_head_manage_ab" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "head_all_departments_ab" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "inspector_own_dept_ab" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "department_head_manage_ab" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "viewer_read_ab" ON public.multistory_buildings;
+-- И собственные политики (на случай повторного запуска)
+DROP POLICY IF EXISTS "multistory_buildings_admin_all" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "multistory_buildings_head_all" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "multistory_buildings_department_head" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "multistory_buildings_inspector" ON public.multistory_buildings;
+DROP POLICY IF EXISTS "multistory_buildings_viewer_read" ON public.multistory_buildings;
+
+CREATE POLICY "multistory_buildings_admin_all" ON public.multistory_buildings
+  FOR ALL TO authenticated
+  USING (private.get_my_role() = 'admin')
+  WITH CHECK (private.get_my_role() = 'admin');
+
+CREATE POLICY "multistory_buildings_head_all" ON public.multistory_buildings
+  FOR ALL TO authenticated
+  USING (private.get_my_role() = 'head')
+  WITH CHECK (private.get_my_role() = 'head');
+
+CREATE POLICY "multistory_buildings_department_head" ON public.multistory_buildings
+  FOR ALL TO authenticated
+  USING (
+    private.get_my_role() = 'department_head'
+    AND department = ANY (private.get_my_departments())
+  )
+  WITH CHECK (
+    private.get_my_role() = 'department_head'
+    AND department = ANY (private.get_my_departments())
+  );
+
+CREATE POLICY "multistory_buildings_inspector" ON public.multistory_buildings
+  FOR ALL TO authenticated
+  USING (
+    private.get_my_role() = 'inspector'
+    AND (
+      department = private.get_my_department()
+      OR zone_id = private.get_my_zone_id()
+    )
+  )
+  WITH CHECK (
+    private.get_my_role() = 'inspector'
+    AND (
+      department = private.get_my_department()
+      OR zone_id = private.get_my_zone_id()
+    )
+  );
+
+CREATE POLICY "multistory_buildings_viewer_read" ON public.multistory_buildings
+  FOR SELECT TO authenticated
+  USING (private.get_my_role() = 'viewer');
+
+-- ============================================================
 -- 11. RLS viewer (только чтение) для остальных реестров и справочников
 -- ============================================================
-DROP POLICY IF EXISTS "viewer_read_ab" ON public.apartment_buildings;
-CREATE POLICY "viewer_read_ab" ON public.apartment_buildings
-  FOR SELECT TO authenticated USING (private.get_my_role() = 'viewer');
-
 DROP POLICY IF EXISTS "viewer_read_fires" ON public.fires;
 CREATE POLICY "viewer_read_fires" ON public.fires
   FOR SELECT TO authenticated USING (private.get_my_role() = 'viewer');
@@ -608,10 +1011,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.legal_entities TO authenticated;
 -- Представление автообновляемое: для записи через него нужны привилегии и на представление,
 -- и на базовую таблицу (RLS при этом действует на legal_entities благодаря security_invoker).
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.juridical_persons TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.multistory_buildings TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.apartment_buildings TO authenticated;
 GRANT SELECT ON public.departments TO authenticated;
 GRANT SELECT ON public.audit_logs TO authenticated;
 GRANT ALL ON public.legal_entities TO service_role;
 GRANT ALL ON public.juridical_persons TO service_role;
+GRANT ALL ON public.multistory_buildings TO service_role;
+GRANT ALL ON public.apartment_buildings TO service_role;
 GRANT ALL ON public.departments TO service_role;
 GRANT ALL ON public.audit_logs TO service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
@@ -622,5 +1029,5 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
 SELECT table_name, table_type
 FROM information_schema.tables
 WHERE table_schema = 'public'
-  AND table_name IN ('legal_entities', 'juridical_persons', 'departments', 'audit_logs', 'v_inspection_deadlines')
+  AND table_name IN ('legal_entities', 'juridical_persons', 'multistory_buildings', 'apartment_buildings', 'departments', 'audit_logs', 'v_inspection_deadlines')
 ORDER BY table_name;
