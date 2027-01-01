@@ -6,7 +6,8 @@ import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { type Department } from '@/types';
+import { canEditData, type Department, type UserRole } from '@/types';
+import { useAuth } from '@/hooks/useAuth';
 import { getTrafficLight, TRAFFIC_LIGHT_META } from '@/lib/deadlines';
 import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, Clock, Filter } from 'lucide-react';
 
@@ -58,6 +59,8 @@ export function JuridicalPersonsPage() {
   const [deptFilter, setDeptFilter] = useState<Department | 'Все'>('Все');
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const canEdit = canEditData(profile?.role as UserRole | undefined);
 
   useEffect(() => {
     loadData();
@@ -105,9 +108,11 @@ export function JuridicalPersonsPage() {
         >
           <Filter className="h-4 w-4" /> Требует проверки данных
         </Button>
-        <Button onClick={() => navigate('/juridical-persons/new')} variant="default">
-          <Plus className="h-4 w-4" /> Добавить
-        </Button>
+        {canEdit && (
+          <Button onClick={() => navigate('/juridical-persons/new')} variant="default">
+            <Plus className="h-4 w-4" /> Добавить
+          </Button>
+        )}
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 stagger">

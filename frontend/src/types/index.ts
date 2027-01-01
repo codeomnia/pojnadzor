@@ -59,7 +59,12 @@ export interface UserProfile {
  * Проверяет, может ли пользователь видеть все подразделения (руководитель или админ)
  */
 export function canSeeAllDepartments(role: UserRole | null | undefined): boolean {
-  return role === 'head' || role === 'admin';
+  return role === 'head' || role === 'admin' || role === 'viewer';
+}
+
+/** Можно ли создавать/редактировать данные (наблюдатель — только чтение). */
+export function canEditData(role: UserRole | null | undefined): boolean {
+  return role === 'inspector' || role === 'department_head' || role === 'head' || role === 'admin';
 }
 
 /**

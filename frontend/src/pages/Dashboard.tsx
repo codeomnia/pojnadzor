@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  canEditData,
   canViewManagerDashboard,
   getRoleLabel,
   type Department,
@@ -85,6 +86,7 @@ function greeting() {
 
 export function Dashboard() {
   const { profile } = useAuth();
+  const canEdit = canEditData(profile?.role as UserRole | undefined);
   const [stats, setStats] = useState<DashboardStats>({
     juridical: 0,
     apartment: 0,
@@ -199,19 +201,21 @@ export function Dashboard() {
             <div className="w-full sm:w-60 [&_select]:!border-white/15 [&_select]:!bg-white/10 [&_select]:!text-white [&_select]:!shadow-none [&_option]:text-ink-900 [&_svg]:!text-ink-300">
               <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
             </div>
-            <div className="flex flex-wrap gap-2">
-              {QUICK_ADD.map((q) => (
-                <Link
-                  key={q.href}
-                  to={q.href}
-                  title={`Добавить: ${q.label}`}
-                  className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[12px] font-medium text-white backdrop-blur transition-colors hover:bg-white/20"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {q.label}
-                </Link>
-              ))}
-            </div>
+            {canEdit && (
+              <div className="flex flex-wrap gap-2">
+                {QUICK_ADD.map((q) => (
+                  <Link
+                    key={q.href}
+                    to={q.href}
+                    title={`Добавить: ${q.label}`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[12px] font-medium text-white backdrop-blur transition-colors hover:bg-white/20"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {q.label}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

@@ -213,7 +213,13 @@ SET search_path = public
 AS $$
 BEGIN
   -- department_id ↔ department
-  IF NEW.department_id IS NULL AND NEW.department IS NOT NULL THEN
+  IF TG_OP = 'UPDATE' AND NEW.department IS DISTINCT FROM OLD.department THEN
+    -- подразделение изменили вручную — пересчитываем department_id
+    SELECT d.id INTO NEW.department_id
+    FROM public.departments d
+    WHERE d.name = btrim(NEW.department)
+    LIMIT 1;
+  ELSIF NEW.department_id IS NULL AND NEW.department IS NOT NULL THEN
     SELECT d.id INTO NEW.department_id
     FROM public.departments d
     WHERE d.name = btrim(NEW.department)
@@ -299,8 +305,10 @@ AS $$
 DECLARE
   v_uid UUID;
 BEGIN
-  -- Массовый импорт сервисной ролью не засоряет журнал аудита
-  IF current_setting('request.jwt.claim.role', true) = 'service_role' THEN
+  -- Массовый импорт сервисной ролью и служебные SQL-скрипты (SQL Editor, auth.uid() IS NULL)
+  -- не засоряют журнал аудита. Пользовательские изменения через API всегда имеют auth.uid().
+  -- auth.role() читает и request.jwt.claim.role, и request.jwt.claims в новых PostgREST.
+  IF COALESCE(auth.role(), '') = 'service_role' THEN
     RETURN COALESCE(NEW, OLD);
   END IF;
   BEGIN
@@ -308,6 +316,9 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     v_uid := NULL;
   END;
+  IF v_uid IS NULL THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
   INSERT INTO public.audit_logs (table_name, record_id, action, changed_by, old_data, new_data)
   VALUES (
     'legal_entities',
@@ -340,7 +351,9 @@ SELECT
   plan_event_date, prescription_deadline, unscheduled_prescription_check,
   work_suspension_date, intensified_control_until, intensified_control_check,
   violations_found, violations_fixed, admin_measures, notes, status, zone_id,
-  created_at, updated_at, status_code, has_data_anomaly
+  created_at, updated_at, status_code, has_data_anomaly, anomaly_note, status_raw,
+  enhanced_regime_1_until, enhanced_regime_2_until,
+  enhanced_inspection_1_date, enhanced_inspection_2_date
 FROM public.legal_entities;
 
 ALTER VIEW public.juridical_persons SET (security_invoker = true);
@@ -464,6 +477,8 @@ GRANT EXECUTE ON FUNCTION private.get_my_departments() TO authenticated;
 -- ============================================================
 -- 9. Роли в profiles: добавляем viewer (только чтение)
 -- ============================================================
+-- На случай, если миграция 005 ещё не применялась (колонка email из 005)
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;
 ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check
   CHECK (role IN ('inspector', 'department_head', 'head', 'admin', 'viewer'));
@@ -590,7 +605,9 @@ CREATE POLICY "audit_logs_admin_read" ON public.audit_logs
 -- 13. Права доступа (RLS дополнительно ограничивает строки)
 -- ============================================================
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.legal_entities TO authenticated;
-GRANT SELECT ON public.juridical_persons TO authenticated;
+-- Представление автообновляемое: для записи через него нужны привилегии и на представление,
+-- и на базовую таблицу (RLS при этом действует на legal_entities благодаря security_invoker).
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.juridical_persons TO authenticated;
 GRANT SELECT ON public.departments TO authenticated;
 GRANT SELECT ON public.audit_logs TO authenticated;
 GRANT ALL ON public.legal_entities TO service_role;

@@ -26,6 +26,7 @@ import { useTheme } from '@/hooks/useTheme';
 import {
   DEPARTMENTS,
   ROLE_LABELS,
+  canEditData,
   canSeeAllDepartments,
   canViewManagerDashboard,
   getRoleLabel,
@@ -230,6 +231,7 @@ export function TopNav() {
   const menuRef = useClickOutside(() => setMenuOpen(false));
   const addRef = useClickOutside(() => setAddOpen(false));
   const managementLinks = getManagementLinks(profile?.role);
+  const canAdd = canEditData(profile?.role as UserRole | undefined);
 
   const handleLogout = async () => {
     await logout();
@@ -269,31 +271,33 @@ export function TopNav() {
 
           <ThemeToggle />
 
-          <div className="relative hidden lg:block" ref={addRef}>
-            <button
-              type="button"
-              onClick={() => setAddOpen((o) => !o)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 px-3.5 text-[13px] font-semibold text-white shadow-[0_8px_18px_-8px_rgba(225,29,72,.7)] hover:-translate-y-0.5 transition-all"
-            >
-              <Plus className={`h-4 w-4 transition-transform duration-300 ${addOpen ? 'rotate-45' : ''}`} />
-              Добавить
-            </button>
-            <DropdownPanel open={addOpen} className="w-64 p-2">
-              {ADD_LINKS.map((item) => (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  onClick={() => setAddOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-800 transition-colors"
-                >
-                  <span className={`flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br ${item.tone} text-white shadow-sm`}>
-                    <item.icon className="h-4 w-4" />
-                  </span>
-                  {item.name}
-                </Link>
-              ))}
-            </DropdownPanel>
-          </div>
+          {canAdd && (
+            <div className="relative hidden lg:block" ref={addRef}>
+              <button
+                type="button"
+                onClick={() => setAddOpen((o) => !o)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 px-3.5 text-[13px] font-semibold text-white shadow-[0_8px_18px_-8px_rgba(225,29,72,.7)] hover:-translate-y-0.5 transition-all"
+              >
+                <Plus className={`h-4 w-4 transition-transform duration-300 ${addOpen ? 'rotate-45' : ''}`} />
+                Добавить
+              </button>
+              <DropdownPanel open={addOpen} className="w-64 p-2">
+                {ADD_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    onClick={() => setAddOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-800 transition-colors"
+                  >
+                    <span className={`flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br ${item.tone} text-white shadow-sm`}>
+                      <item.icon className="h-4 w-4" />
+                    </span>
+                    {item.name}
+                  </Link>
+                ))}
+              </DropdownPanel>
+            </div>
+          )}
 
           <div className="relative" ref={menuRef}>
             <button
@@ -418,6 +422,7 @@ export function BottomNav() {
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<'registries' | 'add' | 'more' | null>(null);
   const managementLinks = getManagementLinks(profile?.role);
+  const canAdd = canEditData(profile?.role as UserRole | undefined);
 
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(href + '/');
@@ -457,14 +462,16 @@ export function BottomNav() {
               Реестры
             </button>
             <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => setSheet('add')}
-                aria-label="Добавить запись"
-                className="-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 via-brand-600 to-amber-500 text-white shadow-[0_10px_25px_-6px_rgba(225,29,72,.7)] ring-4 ring-[#f4f5fa] dark:ring-ink-950 active:scale-95 transition-transform"
-              >
-                <Plus className="h-7 w-7" />
-              </button>
+              {canAdd && (
+                <button
+                  type="button"
+                  onClick={() => setSheet('add')}
+                  aria-label="Добавить запись"
+                  className="-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 via-brand-600 to-amber-500 text-white shadow-[0_10px_25px_-6px_rgba(225,29,72,.7)] ring-4 ring-[#f4f5fa] dark:ring-ink-950 active:scale-95 transition-transform"
+                >
+                  <Plus className="h-7 w-7" />
+                </button>
+              )}
             </div>
             <Link
               to="/inspections"
@@ -527,7 +534,7 @@ export function BottomNav() {
         </div>
       </Sheet>
 
-      <Sheet open={sheet === 'add'} onClose={close} title="Что добавить?">
+      <Sheet open={canAdd && sheet === 'add'} onClose={close} title="Что добавить?">
         <div className="grid grid-cols-2 gap-3">
           {ADD_LINKS.map((item) => (
             <Link
@@ -710,12 +717,14 @@ export function StatusBadge({ status }: { status: string }) {
     department_head: { cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/30' },
     head: { cls: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:border-violet-500/30' },
     admin: { cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30' },
+    viewer: { cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/10 dark:text-slate-300 dark:border-slate-500/30' },
   };
   const labels: Record<string, string> = {
     inspector: ROLE_LABELS.inspector,
     department_head: ROLE_LABELS.department_head,
     head: ROLE_LABELS.head,
     admin: ROLE_LABELS.admin,
+    viewer: ROLE_LABELS.viewer,
   };
   const v = map[status] ?? { cls: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' };
   return (

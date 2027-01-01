@@ -6,7 +6,8 @@ import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { ShieldAlert, Flame, Plus, Users, RotateCcw } from 'lucide-react';
-import { type Department } from '@/types';
+import { canEditData, type Department, type UserRole } from '@/types';
+import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 
 type FilterValue = Department | 'Все';
@@ -30,6 +31,8 @@ export function FiresPage() {
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useState<FilterValue>('Все');
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const canEdit = canEditData(profile?.role as UserRole | undefined);
 
   useEffect(() => {
     loadData();
@@ -69,9 +72,11 @@ export function FiresPage() {
         tone="from-rose-500 to-red-600"
       >
         <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
-        <Button onClick={() => navigate('/fires/new')} variant="default">
-          <Plus className="h-4 w-4" /> Добавить
-        </Button>
+        {canEdit && (
+          <Button onClick={() => navigate('/fires/new')} variant="default">
+            <Plus className="h-4 w-4" /> Добавить
+          </Button>
+        )}
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 stagger">

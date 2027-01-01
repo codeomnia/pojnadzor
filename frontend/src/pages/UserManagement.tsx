@@ -242,6 +242,7 @@ export default function UserManagementPage() {
                 <option value="department_head">Начальник отделения ГПН</option>
                 <option value="head">Руководитель</option>
                 <option value="admin">Администратор</option>
+                <option value="viewer">Наблюдатель (только чтение)</option>
               </select>
               {editRole === 'department_head' && (
                 <p className="text-xs text-ink-500 dark:text-ink-400">

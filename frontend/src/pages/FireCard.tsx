@@ -19,6 +19,7 @@ export default function FireCard() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const isNew = id === 'new' || !id;
+  const readOnly = profile?.role === 'viewer';
 
   useEffect(() => {
     if (isNew) {
@@ -319,9 +320,11 @@ export default function FireCard() {
           </div>
 
           <div className="sticky bottom-[78px] lg:bottom-4 z-20 mt-2 flex flex-col-reverse gap-2 rounded-2xl border border-ink-200/70 dark:border-ink-800/70 bg-white/95 dark:bg-ink-900/95 p-3 shadow-lift backdrop-blur-xl sm:flex-row">
-            <Button onClick={handleSave} loading={saving}>
-              <Save className="h-4 w-4 mr-2" /> Сохранить
-            </Button>
+            {!readOnly && (
+              <Button onClick={handleSave} loading={saving}>
+                <Save className="h-4 w-4 mr-2" /> Сохранить
+              </Button>
+            )}
             <Button
               onClick={() => navigate('/fires')}
               variant="secondary"

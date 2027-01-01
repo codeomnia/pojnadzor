@@ -26,6 +26,7 @@ export default function InspectionCard() {
   const [error, setError] = useState('');
   const [inspectionType, setInspectionType] = useState<'plan' | 'unscheduled'>('plan');
   const isNew = id === 'new' || !id;
+  const readOnly = profile?.role === 'viewer';
 
   useEffect(() => {
     if (isNew) {
@@ -459,9 +460,15 @@ export default function InspectionCard() {
           </div>
 
           <div className="sticky bottom-[78px] lg:bottom-4 z-20 mt-2 flex flex-col-reverse gap-2 rounded-2xl border border-ink-200/70 dark:border-ink-800/70 bg-white/95 dark:bg-ink-900/95 p-3 shadow-lift backdrop-blur-xl sm:flex-row">
-            <Button onClick={handleSave} loading={saving}>
-              <Save className="h-4 w-4 mr-2" /> Сохранить
-            </Button>
+            {readOnly ? (
+              <span className="inline-flex items-center rounded-xl bg-ink-100 dark:bg-ink-800 px-3 py-2 text-xs font-semibold text-ink-600 dark:text-ink-300">
+                Роль «Наблюдатель»: только чтение, сохранение недоступно
+              </span>
+            ) : (
+              <Button onClick={handleSave} loading={saving}>
+                <Save className="h-4 w-4 mr-2" /> Сохранить
+              </Button>
+            )}
             <Button
               onClick={() => navigate('/juridical-persons')}
               variant="secondary"
