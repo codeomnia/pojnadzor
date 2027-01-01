@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
@@ -12,7 +12,7 @@ import { getTrafficLight, TRAFFIC_LIGHT_META } from '@/lib/deadlines';
 import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, Clock, Filter } from 'lucide-react';
 
 function TrafficLightBadge({ row }: { row: any }) {
-  const result = getTrafficLight(row);
+  const result = useMemo(() => getTrafficLight(row), [row]);
   const meta = TRAFFIC_LIGHT_META[result.status];
   return (
     <span
@@ -54,7 +54,7 @@ const COLUMNS = [
     label: 'Светофор',
     render: (_val: any, row: any) => <TrafficLightBadge row={row} />,
     exportValue: (row: any) => {
-      const result = getTrafficLight(row);
+      const result = useMemo(() => getTrafficLight(row), [row]);
       const meta = TRAFFIC_LIGHT_META[result.status];
       const reasons = result.reasons.map((r) => r.message).join('; ');
       return reasons ? `${meta.label}: ${reasons}` : meta.label;
@@ -107,7 +107,7 @@ export function JuridicalPersonsPage() {
   }
 
   const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
-  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
+  const redCount = useMemo(() => filtered.filter((d) => getTrafficLight(d).status === 'red').length, [filtered.length]);
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
 
   return (

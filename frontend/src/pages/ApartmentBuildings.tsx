@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
@@ -15,7 +15,7 @@ import { isMissingSchemaError, normalizeLegacyMultistory, MULTISTORY_TABLE } fro
 type FilterValue = Department | 'Все';
 
 function TrafficLightBadge({ row }: { row: any }) {
-  const result = getTrafficLight(row);
+  const result = useMemo(() => getTrafficLight(row), [row]);
   const meta = TRAFFIC_LIGHT_META[result.status];
   return (
     <span
@@ -110,7 +110,7 @@ export function ApartmentBuildingsPage() {
         const legacyRows = await fetchAllRows<any>(() => {
           let query = supabase
             .from('apartment_buildings')
-            .select('*', { count: 'exact' })
+            .select('*')
             .order('department', { ascending: true })
             .order('row_index', { ascending: true })
             .order('id', { ascending: true });
@@ -129,7 +129,7 @@ export function ApartmentBuildingsPage() {
       (deptFilter === 'Все' || d.department === deptFilter) &&
       (!onlyAnomalies || d.has_data_anomaly === true)
   );
-  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
+  const redCount = useMemo(() => filtered.filter((d) => getTrafficLight(d).status === 'red').length, [filtered.length]);
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
   const onEnhancedControl = filtered.filter(
     (d) => d.enhanced_regime_1_until || d.enhanced_regime_2_until
