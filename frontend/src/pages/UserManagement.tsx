@@ -5,7 +5,7 @@ import {
   DepartmentFilter,
   StatusBadge,
 } from '@/components/layout';
-import { formatDate, DEPARTMENTS, ROLE_LABELS, type UserRole } from '@/types';
+import { formatDate, DEPARTMENTS, type UserRole } from '@/types';
 import {
   UserPlus,
   UserCheck,
@@ -129,15 +129,6 @@ export default function UserManagementPage() {
       setError(err.message || 'Ошибка удаления');
     }
   }
-
-  const roleLabels: Record<Role, string> = ROLE_LABELS;
-
-  const roleColors: Record<Role, string> = {
-    inspector: 'bg-blue-100 text-blue-700 border-blue-200',
-    department_head: 'bg-teal-100 text-teal-700 border-teal-200',
-    head: 'bg-purple-100 text-purple-700 border-purple-200',
-    admin: 'bg-red-100 text-red-700 border-red-200',
-  };
 
   if (loading) {
     return (
@@ -406,7 +397,7 @@ export default function UserManagementPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="table-cell text-center text-gray-500 py-4">
+                  <td colSpan={8} className="table-cell text-center text-gray-500 py-4">
                     Пользователи не найдены
                   </td>
                 </tr>
@@ -419,7 +410,5 @@ export default function UserManagementPage() {
   );
 }
 
-function tableHeader() {
-  return 'px-6 py-3 text-left label !mb-0 tracking-wider border-b border-gray-200';
-}
+
 

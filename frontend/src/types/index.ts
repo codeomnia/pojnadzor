@@ -19,13 +19,14 @@ export const DEPARTMENTS: Department[] = [
   'СВПЧ - 9',
 ];
 
-export type UserRole = 'inspector' | 'department_head' | 'head' | 'admin';
+export type UserRole = 'inspector' | 'department_head' | 'head' | 'admin' | 'viewer';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   inspector: 'Инспектор ГПН',
   department_head: 'Начальник отделения ГПН',
   head: 'Руководитель',
   admin: 'Администратор',
+  viewer: 'Наблюдатель (только чтение)',
 };
 
 export function getRoleLabel(role: string | null | undefined): string {
@@ -46,6 +47,7 @@ export type ActDeadlineStatus = 'on_time' | 'warning' | 'overdue';
 
 export interface UserProfile {
   id: string;
+  email?: string | null;
   full_name: string | null;
   department: string | null;
   role: UserRole;

@@ -78,7 +78,7 @@ export default function FireCard() {
         updated_at: new Date().toISOString(),
       };
 
-      const form = document.getElementById('fire-form');
+      const form = document.getElementById('fire-form') as HTMLFormElement | null;
       let department = '';
       if (form) {
         const formData = new FormData(form);

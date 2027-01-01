@@ -1,16 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
-import {
-  StatCard,
-  DepartmentFilter,
-  ActDeadlineBadge,
-} from '@/components/layout';
+import { StatCard } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { addWorkingDays, getVisibleDepartments, DEPARTMENTS, type UserRole } from '@/types';
 import {
-  Calendar,
   AlertTriangle,
   CheckCircle2,
   ShieldAlert,
@@ -268,9 +263,5 @@ export default function ManagerDashboardPage() {
   );
 }
 
-type Department = typeof DEPARTMENTS[number];
 
-function tableHeader() {
-  return 'px-6 py-3 text-left label !mb-0 tracking-wider border-b border-gray-200';
-}
 

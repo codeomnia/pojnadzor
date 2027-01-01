@@ -78,7 +78,7 @@ export default function IgnitionCard() {
         updated_at: new Date().toISOString(),
       };
 
-      const form = document.getElementById('ignition-form');
+      const form = document.getElementById('ignition-form') as HTMLFormElement | null;
       let department = '';
       if (form) {
         const formData = new FormData(form);

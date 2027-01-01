@@ -7,7 +7,34 @@ import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { type Department } from '@/types';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, Clock } from 'lucide-react';
+import { getTrafficLight, TRAFFIC_LIGHT_META } from '@/lib/deadlines';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, Clock, Filter } from 'lucide-react';
+
+function TrafficLightBadge({ row }: { row: any }) {
+  const result = getTrafficLight(row);
+  const meta = TRAFFIC_LIGHT_META[result.status];
+  return (
+    <span
+      title={result.reasons.map((r) => r.message).join('\n') || meta.label}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+      {meta.label}
+    </span>
+  );
+}
+
+function AnomalyBadge({ row }: { row: any }) {
+  if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
+  return (
+    <span
+      title={row.anomaly_note || 'Данные требуют проверки'}
+      className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+    >
+      <AlertTriangle className="h-3 w-3" /> Проверить
+    </span>
+  );
+}
 
 const COLUMNS = [
   { key: 'row_index', label: '№ п/п' },
@@ -21,17 +48,20 @@ const COLUMNS = [
   { key: 'violations_found', label: 'Наруш. выявлено' },
   { key: 'violations_fixed', label: 'Наруш. устранено' },
   { key: 'status', label: 'Статус' },
+  { key: 'traffic_light', label: 'Светофор', render: (_val: any, row: any) => <TrafficLightBadge row={row} /> },
+  { key: 'has_data_anomaly', label: 'Данные', render: (_val: any, row: any) => <AnomalyBadge row={row} /> },
 ];
 
 export function JuridicalPersonsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useState<Department | 'Все'>('Все');
+  const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     loadData();
-  }, [deptFilter]);
+  }, [deptFilter, onlyAnomalies]);
 
   async function loadData() {
     setLoading(true);
@@ -44,6 +74,7 @@ export function JuridicalPersonsPage() {
           .order('row_index', { ascending: true })
           .order('id', { ascending: true });
         if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
+        if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
         return query;
       });
       setData(rows);
@@ -55,6 +86,8 @@ export function JuridicalPersonsPage() {
   }
 
   const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
+  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
+  const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -65,6 +98,13 @@ export function JuridicalPersonsPage() {
         tone="from-blue-500 to-indigo-600"
       >
         <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
+        <Button
+          variant={onlyAnomalies ? 'default' : 'secondary'}
+          onClick={() => setOnlyAnomalies((v) => !v)}
+          title="Показать только записи с аномалиями данных (status_code, II-перевод/II-дата без I)"
+        >
+          <Filter className="h-4 w-4" /> Требует проверки данных
+        </Button>
         <Button onClick={() => navigate('/juridical-persons/new')} variant="default">
           <Plus className="h-4 w-4" /> Добавить
         </Button>
@@ -73,20 +113,20 @@ export function JuridicalPersonsPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 stagger">
         <StatCard title="Всего записей" value={filtered.length} icon={FileText} color="blue" />
         <StatCard
-          title="С нарушениями"
-          value={filtered.filter((d) => (d.violations_found ?? 0) > 0).length}
+          title="Требует проверки данных"
+          value={anomalyCount}
           icon={AlertTriangle}
-          color="red"
+          color="yellow"
         />
         <StatCard
           title="На усиленном контроле"
-          value={filtered.filter((d) => d.intensified_control_until).length}
+          value={filtered.filter((d) => d.enhanced_regime_1_until || d.intensified_control_until).length}
           icon={ShieldCheck}
           color="yellow"
         />
         <StatCard
-          title="Просроченные акты"
-          value={filtered.filter((d) => d.prescription_deadline && new Date(d.prescription_deadline) < new Date()).length}
+          title="Красная зона (светофор)"
+          value={redCount}
           icon={Clock}
           color="red"
         />
@@ -103,12 +143,12 @@ export function JuridicalPersonsPage() {
       ) : (
         <DataTable
           title=""
-          columns={COLUMNS}
+          columns={COLUMNS as any}
           data={filtered}
           exportFilename="juridical_persons"
           showExport
           rowLink={(row) => `/juridical-persons/${row.id}`}
-          emptyMessage="Записей не найдено"
+          emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}
     </div>

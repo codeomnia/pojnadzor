@@ -1,20 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Building2,
   Landmark,
   ShieldAlert,
   AlertTriangle,
-  FileText,
   Plus,
-  Menu,
   X,
   ChevronDown,
   Sun,
   Moon,
   LogOut,
-  User,
   BarChart3,
   ShieldCheck,
   Mail,
@@ -23,7 +20,6 @@ import {
   Flame,
   ClipboardCheck,
   ArrowUpRight,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
@@ -37,7 +33,7 @@ import {
   type Department,
   type UserRole,
 } from '@/types';
-import { Logo, LogoMark } from '@/components/Logo';
+import { Logo } from '@/components/Logo';
 
 const PRIMARY_NAV = [
   { name: 'Дашборд', href: '/dashboard', icon: LayoutDashboard },

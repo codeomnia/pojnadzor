@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { Mail, Save, Phone, AlertCircle } from 'lucide-react';
+import { Mail, Save, AlertCircle } from 'lucide-react';
 
 interface TelegramSettingsProps {
   department: string;

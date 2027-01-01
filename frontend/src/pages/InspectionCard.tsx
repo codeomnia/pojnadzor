@@ -2,13 +2,19 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
-import { StatCard, ActDeadlineBadge } from '@/components/layout';
+import { StatCard } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DepartmentField } from '@/components/DepartmentField';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
-import { formatDate, addWorkingDays } from '@/types';
-import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2 } from 'lucide-react';
+import { addWorkingDays } from '@/types';
+import {
+  getTrafficLight,
+  getArticleHints,
+  TRAFFIC_LIGHT_META,
+  type DeadlineRecord,
+} from '@/lib/deadlines';
+import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 
 export default function InspectionCard() {
   const { id } = useParams();
@@ -79,7 +85,7 @@ export default function InspectionCard() {
         updated_at: new Date().toISOString(),
       };
 
-      const form = document.getElementById('juridical-person-form');
+      const form = document.getElementById('juridical-person-form') as HTMLFormElement | null;
       let department = '';
       if (form) {
         const formData = new FormData(form);
@@ -97,11 +103,18 @@ export default function InspectionCard() {
         updates.work_suspension_date = formData.get('work_suspension_date') || null;
         updates.intensified_control_until = formData.get('intensified_control_until') || null;
         updates.intensified_control_check = formData.get('intensified_control_check') || null;
+        updates.enhanced_regime_1_until = formData.get('intensified_control_until') || null;
+        updates.enhanced_inspection_1_date = formData.get('intensified_control_check') || null;
+        updates.enhanced_regime_2_until = formData.get('enhanced_regime_2_until') || null;
+        updates.enhanced_inspection_2_date = formData.get('enhanced_inspection_2_date') || null;
         updates.violations_found = formData.get('violations_found') ? parseInt(String(formData.get('violations_found')), 10) : null;
         updates.violations_fixed = formData.get('violations_fixed') ? parseInt(String(formData.get('violations_fixed')), 10) : null;
         updates.admin_measures = formData.get('admin_measures') || null;
         updates.notes = formData.get('notes') || null;
         updates.status = formData.get('status') || null;
+        updates.status_raw = formData.get('status') || null;
+        // Статус изменился вручную — код пересчитает триггер БД
+        updates.status_code = null;
       }
 
       if (isNew) {
@@ -137,6 +150,10 @@ export default function InspectionCard() {
     inspectionType === 'plan' ? planActDeadline : unscheduledActDeadline;
   const isOverdue =
     activeActDeadline && new Date(activeActDeadline) < new Date();
+
+  const trafficLight = getTrafficLight((record || {}) as DeadlineRecord);
+  const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
+  const articleHints = getArticleHints(record || {});
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -194,6 +211,34 @@ export default function InspectionCard() {
             icon={Clock}
             color={isOverdue ? 'red' : 'green'}
           />
+        </div>
+      )}
+
+      {!isNew && (
+        <div
+          className={`flex flex-col gap-2 rounded-2xl border p-4 ${trafficMeta.badgeClass}`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`h-2.5 w-2.5 rounded-full ${trafficMeta.dotClass}`} />
+            <span className="text-sm font-bold">Светофор сроков: {trafficMeta.label}</span>
+            {record.has_data_anomaly && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+                <AlertTriangle className="h-3 w-3" /> Данные требуют проверки
+              </span>
+            )}
+          </div>
+          {trafficLight.reasons.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-xs font-medium">
+              {trafficLight.reasons.map((reason) => (
+                <li key={reason.code}>{reason.message}</li>
+              ))}
+            </ul>
+          )}
+          {record.has_data_anomaly && record.anomaly_note && (
+            <p className="text-xs font-semibold">
+              Аномалия импорта: {String(record.anomaly_note)}
+            </p>
+          )}
         </div>
       )}
 
@@ -314,23 +359,45 @@ export default function InspectionCard() {
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
-                Усиленный контроль до
+                Усиленный контроль до (I-перевод)
               </label>
               <input
                 type="date"
                 name="intensified_control_until"
-                defaultValue={record.intensified_control_until}
+                defaultValue={record.intensified_control_until ?? record.enhanced_regime_1_until}
                 className="input-field"
               />
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
-                Внеплановое мероприятие (усиленный режим)
+                Внеплановое мероприятие (усиленный режим, I-дата)
               </label>
               <input
                 type="date"
                 name="intensified_control_check"
-                defaultValue={record.intensified_control_check}
+                defaultValue={record.intensified_control_check ?? record.enhanced_inspection_1_date}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="label !mb-0">
+                Усиленный контроль до (II-перевод)
+              </label>
+              <input
+                type="date"
+                name="enhanced_regime_2_until"
+                defaultValue={record.enhanced_regime_2_until}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="label !mb-0">
+                Внеплановое мероприятие (усиленный режим, II-дата)
+              </label>
+              <input
+                type="date"
+                name="enhanced_inspection_2_date"
+                defaultValue={record.enhanced_inspection_2_date}
                 className="input-field"
               />
             </div>
@@ -406,9 +473,12 @@ export default function InspectionCard() {
       </div>
 
       <div className="rounded-2xl border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 p-4">
-        <h3 className="text-xs font-semibold text-amber-800 uppercase mb-2">
-          Нормы Закона ПМР (ред. от 11.07.2026)
+        <h3 className="flex items-center gap-2 text-xs font-semibold text-amber-800 uppercase mb-2">
+          <Info className="h-3.5 w-3.5" /> Нормы Закона ПМР (ред. от 11.07.2026) — подсказки
         </h3>
+        <p className="mb-2 text-[11px] text-amber-700/80 dark:text-amber-300/80">
+          Подсказки носят рекомендательный характер и не блокируют сохранение карточки.
+        </p>
         <ul className="text-sm text-amber-700 space-y-1 list-disc list-inside">
           <li>ст. 7: плановая проверка — до 1 месяца; внеплановая — до 15 рабочих дней.</li>
           <li>ст. 7-1: о внеплановой проверке Прокуратура уведомляется в день подписания приказа.</li>
@@ -416,6 +486,21 @@ export default function InspectionCard() {
           <li>ст. 10: вручение под расписку — 3 раб. дня; по почте — 5 раб. дней.</li>
           <li>ст. 8: усиленный режим контроля — до 3 мес. при неисполнении предписания; до 6 мес. при повторных нарушениях.</li>
         </ul>
+        {articleHints.filter((h) => h.level === 'warning').length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {articleHints
+              .filter((h) => h.level === 'warning')
+              .map((hint, i) => (
+                <div
+                  key={`${hint.article}-${i}`}
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{hint.text}</span>
+                </div>
+              ))}
+          </div>
+        )}
       </div>
     </div>
   );

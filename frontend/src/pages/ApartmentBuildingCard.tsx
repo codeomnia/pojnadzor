@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { DepartmentField } from '@/components/DepartmentField';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
-import { addWorkingDays, formatDate, isOverdue } from '@/types';
+import { addWorkingDays, formatDate } from '@/types';
 import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle } from 'lucide-react';
 
 export default function ApartmentBuildingCard() {
@@ -79,7 +79,7 @@ export default function ApartmentBuildingCard() {
       };
 
       // Собираем данные из формы по id полей
-      const form = document.getElementById('apartment-building-form');
+      const form = document.getElementById('apartment-building-form') as HTMLFormElement | null;
       let department = '';
       if (form) {
         const formData = new FormData(form);

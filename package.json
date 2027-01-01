@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "import": "node scripts/import-xlsx.mjs",
+    "import:data": "node scripts/import_tables.ts",
     "notify": "node scripts/notify-deadlines.mjs",
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend install && npm --prefix frontend run build",
