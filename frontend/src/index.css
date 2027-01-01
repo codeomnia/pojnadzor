@@ -44,6 +44,18 @@
 }
 
 @layer components {
+  .table-row-striped tr:nth-child(odd) {
+    @apply bg-ink-50 dark:bg-ink-900/50;
+  }
+  .table-row-striped tr:hover {
+    @apply bg-brand-50/40 dark:bg-brand-500/10;
+  }
+  .table-cell-enhanced {
+    @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border-b border-ink-600 dark:border-ink-400/70;
+  }
+  .table-header-enhanced {
+    @apply px-4 py-3 text-left text-[11px] font-semibold text-ink-700 dark:text-ink-300 uppercase tracking-wider bg-ink-50 dark:bg-ink-900/50 border-b border-ink-600 dark:border-ink-400/70;
+  }
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-[0_8px_20px_-8px_rgba(225,29,72,.65)] hover:shadow-[0_12px_28px_-8px_rgba(225,29,72,.7)] hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:ring-offset-2 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none dark:focus:ring-offset-ink-950;
   }
