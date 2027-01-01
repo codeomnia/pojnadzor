@@ -120,9 +120,6 @@ export function ApartmentBuildingsPage() {
         rows = legacyRows.map(normalizeLegacyMultistory);
       }
       setData(rows);
-    } catch (error) {
-      console.error(error);
-      setData([]);
     }
     setLoading(false);
   }
