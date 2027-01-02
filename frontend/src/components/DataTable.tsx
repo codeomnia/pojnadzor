@@ -504,24 +504,8 @@ export function DataTable<T extends DataRow>({
         const rowOpen = !!openRows[rk];
         return (
           <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5 text-center align-middle">
-            <div className={hasDetail && ci === 0 ? 'flex items-center justify-center gap-1' : 'contents'}>
-              {hasDetail && ci === 0 && (
-                <button
-                  type="button"
-                  aria-label={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
-                  aria-expanded={rowOpen}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleRow(rk);
-                  }}
-                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-ink-200/70 hover:text-brand-600 dark:hover:bg-ink-700 dark:hover:text-rose-300"
-                >
-                  <ChevronRight
-                    className={`h-3.5 w-3.5 transition-transform duration-200 ${rowOpen ? 'rotate-90' : ''}`}
-                  />
-                </button>
-              )}
-              <div className="min-w-0 flex-1 text-center">
+            <div className={hasDetail && ci === 0 ? 'inline-flex max-w-full items-center justify-center gap-1' : 'contents'}>
+              <div className="min-w-0 text-center">
                 {isTitle && row.department && !hasDeptColumn && (
                   <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
                     {row.department}
@@ -540,6 +524,23 @@ export function DataTable<T extends DataRow>({
                   </div>
                 )}
               </div>
+              {hasDetail && ci === 0 && (
+                <button
+                  type="button"
+                  aria-label={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
+                  aria-expanded={rowOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleRow(rk);
+                  }}
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-300 transition hover:bg-ink-200/70 hover:text-brand-600 dark:text-ink-500 dark:hover:bg-ink-700 dark:hover:text-rose-300"
+                  title={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
+                >
+                  <ChevronRight
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${rowOpen ? 'rotate-90' : ''}`}
+                  />
+                </button>
+              )}
             </div>
           </td>
         );
