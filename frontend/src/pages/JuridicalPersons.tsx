@@ -309,7 +309,7 @@ export function JuridicalPersonsPage() {
 
   const compactColumns = useMemo(
     () => [
-      { key: 'row_index', label: '№', width: 4 },
+      { key: 'row_index', label: '№', width: 5 },
       {
         key: 'name',
         label: 'Объект контроля',

@@ -76,7 +76,7 @@ const TITLE_KEYS = ['name', 'building_address', 'address', 'settlement', 'fire_c
 // Relative column widths (weights, normalized to 100%) used for the fixed
 // desktop table layout so long text columns get more room than short ones.
 const COLUMN_WEIGHTS: Record<string, number> = {
-  row_index: 4.5,
+  row_index: 5.5,
   department: 8,
   name: 19,
   management_org_info: 15,
@@ -342,10 +342,10 @@ export function DataTable<T extends DataRow>({
 
   const colCount = columns.length + (rowLink ? 1 : 0);
 
-  // Первая группа по умолчанию раскрыта, остальные — свернуты (экономим DOM).
-  const isGroupOpen = (key: string, index: number) => collapsedGroups[key] ?? index === 0;
-  const toggleGroup = (key: string, index: number) =>
-    setCollapsedGroups((s) => ({ ...s, [key]: !(s[key] ?? index === 0) }));
+  // По умолчанию все группы свёрнуты (чтобы не скрывать нижние разделы).
+  const isGroupOpen = (key: string, _index: number) => collapsedGroups[key] ?? false;
+  const toggleGroup = (key: string, _index: number) =>
+    setCollapsedGroups((s) => ({ ...s, [key]: !(s[key] ?? false) }));
   const groupLimit = (key: string) => groupLimits[key] ?? GROUP_PAGE_STEP;
   const showMoreGroup = (key: string) =>
     setGroupLimits((s) => ({ ...s, [key]: (s[key] ?? GROUP_PAGE_STEP) + GROUP_PAGE_STEP }));
@@ -504,7 +504,7 @@ export function DataTable<T extends DataRow>({
         const rowOpen = !!openRows[rk];
         return (
           <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5 text-center align-middle">
-            <div className={hasDetail && ci === 0 ? 'inline-flex max-w-full items-center justify-center gap-1' : 'contents'}>
+            <div className={hasDetail && ci === 0 ? 'flex flex-col items-center justify-center gap-0.5' : 'contents'}>
               <div className="min-w-0 text-center">
                 {isTitle && row.department && !hasDeptColumn && (
                   <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
@@ -533,11 +533,11 @@ export function DataTable<T extends DataRow>({
                     e.stopPropagation();
                     toggleRow(rk);
                   }}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-300 transition hover:bg-ink-200/70 hover:text-brand-600 dark:text-ink-500 dark:hover:bg-ink-700 dark:hover:text-rose-300"
+                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-300 transition hover:bg-ink-200/70 hover:text-brand-600 dark:text-ink-500 dark:hover:bg-ink-700 dark:hover:text-rose-300"
                   title={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
                 >
                   <ChevronRight
-                    className={`h-3.5 w-3.5 transition-transform duration-200 ${rowOpen ? 'rotate-90' : ''}`}
+                    className={`h-3 w-3 transition-transform duration-200 ${rowOpen ? 'rotate-90' : ''}`}
                   />
                 </button>
               )}

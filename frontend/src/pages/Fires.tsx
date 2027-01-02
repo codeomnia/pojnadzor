@@ -51,7 +51,7 @@ const FULL_COLUMNS = [
 ];
 
 const COMPACT_COLUMNS = [
-  { key: 'row_index', label: '№', width: 4 },
+  { key: 'row_index', label: '№', width: 5 },
   { key: 'fire_date', label: 'Дата / время', width: 9, render: (_: any, row: any) => (
     <div className="leading-snug"><div className="font-medium">{row.fire_date || '—'}</div><div className="text-[11px] text-ink-500">{row.fire_time || ''}</div></div>
   ) },

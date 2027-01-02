@@ -24,7 +24,7 @@ const FULL_COLUMNS = [
   { key: 'guilty_person', label: 'Виновное лицо' },
 ];
 const COMPACT_COLUMNS = [
-  { key: 'row_index', label: '№', width: 4 },
+  { key: 'row_index', label: '№', width: 5 },
   { key: 'ignition_date', label: 'Дата', width: 8 },
   { key: 'settlement', label: 'Нас. пункт / адрес', width: 22, render: (_: any, row: any) => (
     <div className="space-y-0.5 text-left"><div className="font-semibold text-ink-900 dark:text-white line-clamp-2">{row.settlement || '—'}</div><div className="text-[11px] text-ink-500 dark:text-ink-400 line-clamp-2">{row.address || ''}</div></div>
