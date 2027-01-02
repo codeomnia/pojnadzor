@@ -12,13 +12,13 @@ import { StatusCell } from '@/components/StatusCell';
 import { StatusFilterChips, type StatusCounts } from '@/components/StatusFilterChips';
 import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
-import { normalizeStatusCode, isEnhancedStageActive } from '@/lib/deadlines';
+import { normalizeStatusCode, isEnhancedStageActive, getEnhancedStages, isOverdueAct } from '@/lib/deadlines';
 import {
   STATUS_GROUPS,
   getRowStatusClass,
   getRecordStatusCode,
 } from '@/lib/statuses';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock, Search } from 'lucide-react';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock, Search, Columns3, Rows3 } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -32,6 +32,72 @@ function AnomalyBadge({ row }: { row: any }) {
   );
 }
 
+function formatRuDate(value: unknown): string {
+  if (!value) return '—';
+  const s = String(value).slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}.${m[2]}.${m[1]}`;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}.${mm}.${d.getFullYear()}`;
+}
+
+function KndCell({ row }: { row: any }) {
+  const zone = row.control_case_zone;
+  const num = row.control_case_number ?? row.control_case_raw ?? null;
+  if (zone != null && num) return <span className="font-semibold text-ink-800 dark:text-ink-100">{zone}/{String(num)}</span>;
+  if (num) return <span>{String(num)}</span>;
+  if (zone != null) return <span>{String(zone)}/—</span>;
+  return <span className="text-ink-400">—</span>;
+}
+
+function EnhancedSummary({ row }: { row: any }) {
+  const stages = getEnhancedStages(row);
+  const s1 = stages.stage1;
+  const s2 = stages.stage2;
+  if (!s1.active && !s2.active) {
+    if (s1.inspectionValid || s2.inspectionValid) {
+      return <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">проверка есть</span>;
+    }
+    return <span className="text-ink-400">—</span>;
+  }
+  const active = s2.active ? s2 : s1;
+  const label = s2.active ? 'II' : 'I';
+  const until = formatRuDate(active.until);
+  const daysLeft = active.until
+    ? Math.floor((new Date(active.until).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000)
+    : null;
+  const tone = active.overdue
+    ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+    : daysLeft != null && daysLeft <= 30
+    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:border-amber-500/30'
+    : 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/10 dark:text-sky-200 dark:border-sky-500/30';
+  return (
+    <span className={`inline-flex flex-col items-center rounded-lg border px-2 py-1 text-[11px] font-semibold leading-tight ${tone}`}>
+      <span>{label} этап</span>
+      <span className="font-normal">до {until}</span>
+    </span>
+  );
+}
+
+function PrescriptionCell({ row }: { row: any }) {
+  const v = row.prescription_deadline;
+  if (!v) return <span className="text-ink-400">—</span>;
+  const overdue = isOverdueAct(row);
+  return (
+    <span className={`inline-flex flex-col items-center gap-0.5 ${overdue ? 'text-red-700 dark:text-red-300' : 'text-ink-800 dark:text-ink-100'}`}>
+      <span className="font-medium">{formatRuDate(v)}</span>
+      {overdue && (
+        <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-500/20 dark:text-red-300">
+          просрочено
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function JuridicalPersonsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +107,7 @@ export function JuridicalPersonsPage() {
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
   const [addressFilter, setAddressFilter] = useState('');
   const [monthYearFilter, setMonthYearFilter] = useState('');
+  const [tableView, setTableView] = useState<'compact' | 'full'>('compact');
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -152,7 +219,107 @@ export function JuridicalPersonsPage() {
   const partialCount = statusCounts.partially_resolved;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
 
-  const columns = useMemo(
+  const compactColumns = useMemo(
+    () => [
+      { key: 'row_index', label: '№', width: 4 },
+      {
+        key: 'name',
+        label: 'Объект контроля',
+        width: 28,
+        render: (_val: any, row: any) => (
+          <div className="space-y-0.5 text-left">
+            <div className="font-semibold text-ink-900 dark:text-white line-clamp-2 leading-snug">
+              {row.name || '—'}
+            </div>
+            {(row.object_name || row.factual_address) && (
+              <div className="text-[11px] text-ink-500 dark:text-ink-400 line-clamp-2 leading-snug">
+                {[row.object_name, row.factual_address].filter(Boolean).join(' · ')}
+              </div>
+            )}
+          </div>
+        ),
+        exportValue: (row: any) =>
+          [row.name, row.object_name, row.factual_address].filter(Boolean).join(' | '),
+      },
+      {
+        key: 'control_case_number',
+        label: 'КНД / зона',
+        width: 8,
+        render: (_val: any, row: any) => <KndCell row={row} />,
+        exportValue: (row: any) => {
+          const z = row.control_case_zone;
+          const n = row.control_case_number ?? row.control_case_raw;
+          if (z != null && n) return `${z}/${n}`;
+          return n ?? (z != null ? String(z) : '');
+        },
+      },
+      {
+        key: 'plan_event_date',
+        label: 'План / дата',
+        width: 9,
+        render: (_val: any, row: any) => (
+          <div className="space-y-0.5 leading-snug">
+            <div className="text-[11px] text-ink-500 dark:text-ink-400">
+              {row.planned_month_year || '—'}
+            </div>
+            <div className="font-medium">{formatRuDate(row.plan_event_date)}</div>
+          </div>
+        ),
+        exportValue: (row: any) =>
+          [row.planned_month_year, row.plan_event_date].filter(Boolean).join(' / '),
+      },
+      {
+        key: 'prescription_deadline',
+        label: 'Срок предписания',
+        width: 10,
+        render: (_val: any, row: any) => <PrescriptionCell row={row} />,
+        exportValue: (row: any) => row.prescription_deadline ?? '',
+      },
+      {
+        key: 'enhanced_regime_1_until',
+        label: 'Усиленный режим',
+        width: 11,
+        render: (_val: any, row: any) => <EnhancedSummary row={row} />,
+        exportValue: (row: any) => {
+          const s = getEnhancedStages(row);
+          if (s.stage2.active) return `II до ${s.stage2.until ?? ''}`;
+          if (s.stage1.active) return `I до ${s.stage1.until ?? ''}`;
+          return '';
+        },
+      },
+      {
+        key: 'violations_found',
+        label: 'Наруш. выя./уст.',
+        width: 8,
+        render: (_val: any, row: any) => {
+          const f = row.violations_found;
+          const fx = row.violations_fixed;
+          if (f == null && fx == null) return <span className="text-ink-400">—</span>;
+          return <span className="font-semibold tabular-nums">{f ?? '—'} / {fx ?? '—'}</span>;
+        },
+        exportValue: (row: any) => `${row.violations_found ?? ''}/${row.violations_fixed ?? ''}`,
+      },
+      {
+        key: 'status',
+        label: 'Статус',
+        width: 16,
+        render: (_val: any, row: any) => (
+          <StatusCell row={row} canEdit={canEdit} onSave={handleStatusChange} />
+        ),
+      },
+      {
+        key: 'has_data_anomaly',
+        label: 'Данные',
+        width: 7,
+        render: (_val: any, row: any) => <AnomalyBadge row={row} />,
+        exportValue: (row: any) =>
+          row.has_data_anomaly ? `Проверить: ${row.anomaly_note || 'данные требуют проверки'}` : '—',
+      },
+    ],
+    [canEdit, handleStatusChange]
+  );
+
+  const fullColumns = useMemo(
     () => [
       { key: 'row_index', label: '№ п/п' },
       { key: 'name', label: 'Наименование, адрес / ФИО ИП' },
@@ -188,6 +355,8 @@ export function JuridicalPersonsPage() {
     [canEdit, handleStatusChange]
   );
 
+  const columns = tableView === 'compact' ? compactColumns : fullColumns;
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
@@ -197,13 +366,13 @@ export function JuridicalPersonsPage() {
         tone="from-blue-500 to-indigo-600"
       >
         <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
-        <div className="flex items-center gap-2">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
             value={addressFilter}
             onChange={(e) => setAddressFilter(e.target.value)}
             placeholder="Поиск по адресу…"
-            className="input-field !py-2 pl-9 pr-8 text-[13px] w-64"
+            className="input-field !py-2 pl-9 pr-3 text-[13px] w-56"
           />
         </div>
         <select
@@ -264,6 +433,34 @@ export function JuridicalPersonsPage() {
         >
           <Clock className="h-4 w-4" /> Просроченные акты
         </Button>
+        <div className="inline-flex shrink-0 rounded-xl border border-ink-200 bg-ink-50 p-0.5 dark:border-ink-700 dark:bg-ink-800/60">
+          <button
+            type="button"
+            onClick={() => setTableView('compact')}
+            aria-pressed={tableView === 'compact'}
+            title="Краткий вид: ключевые колонки без прокрутки"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-bold transition-colors ${
+              tableView === 'compact'
+                ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-900 dark:text-white'
+                : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100'
+            }`}
+          >
+            <Rows3 className="h-3.5 w-3.5" /> Кратко
+          </button>
+          <button
+            type="button"
+            onClick={() => setTableView('full')}
+            aria-pressed={tableView === 'full'}
+            title="Полный вид: все колонки (с прокруткой)"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-bold transition-colors ${
+              tableView === 'full'
+                ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-900 dark:text-white'
+                : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100'
+            }`}
+          >
+            <Columns3 className="h-3.5 w-3.5" /> Полностью
+          </button>
+        </div>
         {canEdit && (
           <Button onClick={() => navigate('/juridical-persons/new')} variant="default">
             <Plus className="h-4 w-4" /> Добавить
@@ -317,15 +514,30 @@ export function JuridicalPersonsPage() {
           groupBy={getRecordStatusCode}
           groups={STATUS_GROUPS as any}
           defaultView="groups"
-          tableMinWidth={1760}
+          tableMinWidth={tableView === 'full' ? 1760 : undefined}
           syncUrlSearch
           detailFields={(row) => [
+            { label: 'Наименование / ФИО ИП', value: textOrNull(row.name), full: true },
+            { label: 'Объект / фактический адрес', value: textOrNull([row.object_name, row.factual_address].filter(Boolean).join(' · ') || null), full: true },
+            { label: 'План (месяц, год)', value: textOrNull(row.planned_month_year) },
+            { label: 'Плановая проверка (дата)', value: textOrNull(row.plan_event_date) },
+            { label: '№ контрольно-наблюд. дела / зона', value: textOrNull(
+              row.control_case_zone != null && (row.control_case_number || row.control_case_raw)
+                ? `${row.control_case_zone}/${row.control_case_number ?? row.control_case_raw}`
+                : (row.control_case_number ?? row.control_case_raw ?? (row.control_case_zone != null ? String(row.control_case_zone) : null))
+            ) },
+            { label: 'Срок исполнения предписания', value: textOrNull(row.prescription_deadline) },
             { label: 'Внеплановая проверка исполнения предписания', value: textOrNull(row.unscheduled_prescription_check) },
             { label: 'Приостановка работы / эксплуатации', value: textOrNull(row.work_suspension_date) },
             { label: 'Усиленный режим: I-перевод до', value: textOrNull(row.enhanced_regime_1_until ?? row.intensified_control_until) },
-            { label: 'Усиленный режим: II-перевод до', value: textOrNull(row.enhanced_regime_2_until) },
             { label: 'Проверка в усиленном режиме: I-дата', value: textOrNull(row.enhanced_inspection_1_date ?? row.intensified_control_check) },
+            { label: 'Усиленный режим: II-перевод до', value: textOrNull(row.enhanced_regime_2_until) },
             { label: 'Проверка в усиленном режиме: II-дата', value: textOrNull(row.enhanced_inspection_2_date) },
+            { label: 'Нарушения (выявлено / устранено)', value: textOrNull(
+              row.violations_found != null || row.violations_fixed != null
+                ? `${row.violations_found ?? '—'} / ${row.violations_fixed ?? '—'}`
+                : null
+            ) },
             { label: 'Меры административного воздействия (протоколы, штрафы)', value: textOrNull(row.admin_measures), full: true },
             { label: 'Примечания (ликвидация, реорганизация, жалобы и др.)', value: textOrNull(row.notes), full: true },
           ]}
