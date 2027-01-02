@@ -119,11 +119,15 @@ export function Dashboard() {
         withDept(supabase.from('apartment_buildings').select('id', countEst)),
         withDept(supabase.from('fires').select('id', countEst)),
         withDept(supabase.from('ignitions').select('id', countEst)),
+        // Просроченные акты — по тем же правилам, что и светофор / фильтр ?overdue=1:
+        // срок истёк, статус не resolved, внеплановая проверка исполнения не назначена.
         withDept(
           supabase
             .from('juridical_persons')
             .select('id', countEst)
             .lt('prescription_deadline', today)
+            .is('unscheduled_prescription_check', null)
+            .or('status_code.is.null,status_code.neq.resolved')
         ),
         withDept(
           supabase
@@ -131,6 +135,7 @@ export function Dashboard() {
             .select('id', countEst)
             .gte('prescription_deadline', warnFrom)
             .lte('prescription_deadline', warnTo)
+            .or('status_code.is.null,status_code.neq.resolved')
         ),
       ]);
 

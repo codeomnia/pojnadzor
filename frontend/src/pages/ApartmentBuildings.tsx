@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { isMissingSchemaError, normalizeLegacyMultistory, MULTISTORY_TABLE } from '@/lib/multistory';
 import { StatusCell } from '@/components/StatusCell';
 import { StatusFilterChips, type StatusCounts } from '@/components/StatusFilterChips';
-import { normalizeStatusCode } from '@/lib/deadlines';
+import { normalizeStatusCode, isEnhancedStageActive } from '@/lib/deadlines';
 import {
   STATUS_GROUPS,
   getRowStatusClass,
@@ -149,9 +149,7 @@ export function ApartmentBuildingsPage() {
 
   const partialCount = statusCounts.partially_resolved;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
-  const onEnhancedControl = filtered.filter(
-    (d) => d.enhanced_regime_1_until || d.enhanced_regime_2_until
-  ).length;
+  const onEnhancedControl = filtered.filter((d) => isEnhancedStageActive(d)).length;
 
   const columns = useMemo(
     () => [
@@ -163,6 +161,7 @@ export function ApartmentBuildingsPage() {
       { key: 'violations_found', label: 'Выявлено наруш.' },
       { key: 'violations_resolved', label: 'Устранено наруш.' },
       { key: 'prescription_due_date', label: 'Срок предписания' },
+      { key: 'unscheduled_prescription_check', label: 'Внеплан. проверка' },
       { key: 'enhanced_regime_1_until', label: 'I-перевод до' },
       { key: 'enhanced_regime_2_until', label: 'II-перевод до' },
       { key: 'enhanced_inspection_1_date', label: 'I-дата' },
@@ -198,7 +197,7 @@ export function ApartmentBuildingsPage() {
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}
           onClick={() => setOnlyAnomalies((v) => !v)}
-          title="Показать только записи с аномалиями данных (статус «устранено» при выявлено > устранено, II-перевод/II-дата без I, нераспознанные даты)"
+          title="Показать только записи с аномалиями данных (статус «устранено» при выявлено > устранено, структурные несостыковки и превышение 3-месячных сроков усиленного режима, нераспознанные даты)"
         >
           <Filter className="h-4 w-4" /> Требует проверки данных
         </Button>
@@ -218,7 +217,7 @@ export function ApartmentBuildingsPage() {
           color="yellow"
         />
         <StatCard
-          title="На усиленном контроле"
+          title="Активный усиленный режим"
           value={onEnhancedControl}
           icon={ShieldCheck}
           color="yellow"
@@ -251,9 +250,14 @@ export function ApartmentBuildingsPage() {
           groupBy={getRecordStatusCode}
           groups={STATUS_GROUPS as any}
           defaultView="groups"
-          tableMinWidth={1560}
+          tableMinWidth={1720}
           syncUrlSearch
           detailFields={(row) => [
+            { label: 'Внеплановая проверка исполнения предписания', value: textOrNull(row.unscheduled_prescription_check) },
+            { label: 'Усиленный режим: I-перевод до', value: textOrNull(row.enhanced_regime_1_until) },
+            { label: 'Усиленный режим: II-перевод до', value: textOrNull(row.enhanced_regime_2_until) },
+            { label: 'Проверка в усиленном режиме: I-дата', value: textOrNull(row.enhanced_inspection_1_date) },
+            { label: 'Проверка в усиленном режиме: II-дата', value: textOrNull(row.enhanced_inspection_2_date) },
             { label: 'Статус (полная формулировка)', value: textOrNull(row.status_raw ?? row.status) },
             { label: 'Выявленные нарушения (полный текст)', value: textOrNull(row.violations_found), full: true, tone: 'danger' },
             { label: 'Устранённые нарушения (полный текст)', value: textOrNull(row.violations_resolved), full: true, tone: 'success' },

@@ -58,6 +58,12 @@ export interface AnomalyInput {
   enhanced_regime_2_raw?: string | null;
   enhanced_inspection_1_raw?: string | null;
   enhanced_inspection_2_raw?: string | null;
+  /** Распознанные ISO-даты для проверки 3-месячных окон усиленного режима. */
+  unscheduled_prescription_date?: string | null;
+  enhanced_regime_1_date?: string | null;
+  enhanced_regime_2_date?: string | null;
+  enhanced_inspection_1_date?: string | null;
+  enhanced_inspection_2_date?: string | null;
 }
 
 export interface AnomalyResult {
@@ -353,6 +359,94 @@ export function normalizeStatus(input: unknown): NormalizedStatus {
 /* Мягкая проверка аномалий (не блокирует импорт)                             */
 /* ========================================================================== */
 
+const MS_DAY = 86400000;
+
+function isoDay(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  return Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / MS_DAY);
+}
+
+function addMonthsIso(iso: string, months: number): string | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1 + months;
+  const d = Number(m[3]);
+  const lastDay = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, mo, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+interface EnhancedChronologyInput {
+  unscheduled_prescription_date?: string | null;
+  enhanced_regime_1_date?: string | null;
+  enhanced_regime_2_date?: string | null;
+  enhanced_inspection_1_date?: string | null;
+  enhanced_inspection_2_date?: string | null;
+}
+
+/**
+ * Проверки усиленного режима (I-перевод 3 мес. → II-перевод 3 мес.):
+ *   - I-перевод позже базы + 3 мес.; не позже базы;
+ *   - II-перевод позже I-перевода + 3 мес.; не позже I-перевода;
+ *   - I-дата вне окна [база; I-перевод]; II-дата вне окна [I-перевод; II-перевод];
+ *   - хронология I-даты и II-даты.
+ */
+function enhancedChronologyNotes(input: EnhancedChronologyInput): string[] {
+  const notes: string[] = [];
+  const base = isoDay(input.unscheduled_prescription_date);
+  const r1 = isoDay(input.enhanced_regime_1_date);
+  const r2 = isoDay(input.enhanced_regime_2_date);
+  const i1 = isoDay(input.enhanced_inspection_1_date);
+  const i2 = isoDay(input.enhanced_inspection_2_date);
+  const d1 = input.enhanced_regime_1_date;
+  const d2 = input.enhanced_regime_2_date;
+
+  if (base != null && r1 != null && d1 && input.unscheduled_prescription_date) {
+    if (r1 <= base) {
+      notes.push('i_transfer_not_after_unscheduled');
+    } else {
+      const limit = addMonthsIso(input.unscheduled_prescription_date, 3);
+      const limitDay = isoDay(limit);
+      if (limitDay != null && r1 > limitDay) {
+        notes.push(
+          `i_transfer_exceeds_3_months (${input.unscheduled_prescription_date} + 3 мес. = ${limit}, I-перевод ${d1})`
+        );
+      }
+    }
+  }
+  if (r1 != null && r2 != null && d1 && d2) {
+    if (r2 <= r1) {
+      notes.push('ii_transfer_not_after_i_transfer');
+    } else {
+      const limit = addMonthsIso(d1, 3);
+      const limitDay = isoDay(limit);
+      if (limitDay != null && r2 > limitDay) {
+        notes.push(
+          `ii_transfer_exceeds_3_months (I-перевод ${d1} + 3 мес. = ${limit}, II-перевод ${d2})`
+        );
+      }
+    }
+  }
+  if (i1 != null && r1 != null && i1 > r1) {
+    notes.push('i_inspection_after_i_transfer');
+  }
+  if (i1 != null && base != null && i1 < base) {
+    notes.push('i_inspection_before_unscheduled');
+  }
+  if (i2 != null && r2 != null && i2 > r2) {
+    notes.push('ii_inspection_after_ii_transfer');
+  }
+  if (i2 != null && r1 != null && i2 < r1) {
+    notes.push('ii_inspection_before_i_transfer');
+  }
+  if (i1 != null && i2 != null && i2 < i1) {
+    notes.push('ii_inspection_before_i_inspection');
+  }
+  return notes;
+}
+
 export function detectAnomalies(input: AnomalyInput): AnomalyResult {
   const notes: string[] = [];
 
@@ -370,10 +464,24 @@ export function detectAnomalies(input: AnomalyInput): AnomalyResult {
   if (input.enhanced_regime_2_raw && !input.enhanced_regime_1_raw) {
     notes.push('ii_transfer_without_i_transfer');
   }
-
+  if (
+    (input.enhanced_inspection_1_raw || input.enhanced_inspection_1_date) &&
+    !(input.enhanced_regime_1_raw || input.enhanced_regime_1_date)
+  ) {
+    notes.push('i_inspection_without_i_transfer');
+  }
+  if (
+    input.enhanced_inspection_2_raw &&
+    !input.enhanced_regime_2_raw &&
+    !input.enhanced_regime_2_date
+  ) {
+    notes.push('ii_inspection_without_ii_transfer');
+  }
   if (input.enhanced_inspection_2_raw && !input.enhanced_inspection_1_raw) {
     notes.push('ii_inspection_without_i_inspection');
   }
+
+  notes.push(...enhancedChronologyNotes(input));
 
   return {
     has_data_anomaly: notes.length > 0,
@@ -498,6 +606,10 @@ export interface MultistoryAnomalyInput {
   enhanced_inspection_2_raw: string | null;
   vmk_date_raw: string | null;
   dateChecks?: MultistoryDateCheck[];
+  enhanced_regime_1_date?: string | null;
+  enhanced_regime_2_date?: string | null;
+  enhanced_inspection_1_date?: string | null;
+  enhanced_inspection_2_date?: string | null;
 }
 
 /**
@@ -534,6 +646,16 @@ export function detectMultistoryAnomalies(input: MultistoryAnomalyInput): Anomal
   if (input.enhanced_inspection_2_raw && !input.enhanced_regime_2_raw && !input.vmk_date_raw) {
     notes.push('ii_inspection_without_transfer_or_vmk');
   }
+
+  notes.push(
+    ...enhancedChronologyNotes({
+      unscheduled_prescription_date: null,
+      enhanced_regime_1_date: input.enhanced_regime_1_date,
+      enhanced_regime_2_date: input.enhanced_regime_2_date,
+      enhanced_inspection_1_date: input.enhanced_inspection_1_date,
+      enhanced_inspection_2_date: input.enhanced_inspection_2_date,
+    })
+  );
 
   for (const check of input.dateChecks ?? []) {
     if (check.raw && !check.date) {
@@ -743,6 +865,11 @@ function buildLegalEntities(
       enhanced_regime_2_raw: regime2.raw,
       enhanced_inspection_1_raw: inspection1.raw,
       enhanced_inspection_2_raw: inspection2.raw,
+      unscheduled_prescription_date: unscheduled.date,
+      enhanced_regime_1_date: regime1.date,
+      enhanced_regime_2_date: regime2.date,
+      enhanced_inspection_1_date: inspection1.date,
+      enhanced_inspection_2_date: inspection2.date,
     });
 
     seq += 1;
@@ -906,6 +1033,10 @@ function buildMultistoryBuildings(
       enhanced_inspection_1_raw: inspection1.raw,
       enhanced_inspection_2_raw: inspection2.raw,
       vmk_date_raw: vmk.raw,
+      enhanced_regime_1_date: regime1.date,
+      enhanced_regime_2_date: regime2.date,
+      enhanced_inspection_1_date: inspection1.date,
+      enhanced_inspection_2_date: inspection2.date,
       dateChecks: [vmk.check, due.check, regime1.check, regime2.check, inspection1.check, inspection2.check],
     });
 

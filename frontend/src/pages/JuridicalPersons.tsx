@@ -12,7 +12,7 @@ import { StatusCell } from '@/components/StatusCell';
 import { StatusFilterChips, type StatusCounts } from '@/components/StatusFilterChips';
 import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
-import { normalizeStatusCode } from '@/lib/deadlines';
+import { normalizeStatusCode, isEnhancedStageActive } from '@/lib/deadlines';
 import {
   STATUS_GROUPS,
   getRowStatusClass,
@@ -67,7 +67,11 @@ export function JuridicalPersonsPage() {
           }
           if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
           if (overdueOnly) {
-            query = query.lt('prescription_deadline', new Date().toISOString().split('T')[0]);
+            // Те же правила, что у светофора и карточки «Акты — просрочено».
+            query = query
+              .lt('prescription_deadline', new Date().toISOString().split('T')[0])
+              .is('unscheduled_prescription_check', null)
+              .or('status_code.is.null,status_code.neq.resolved');
           }
           return query;
         },
@@ -175,7 +179,7 @@ export function JuridicalPersonsPage() {
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}
           onClick={() => setOnlyAnomalies((v) => !v)}
-          title="Показать только записи с аномалиями данных (status_code, II-перевод/II-дата без I)"
+          title="Показать только записи с аномалиями данных (status_code, структурные несостыковки и превышение 3-месячных сроков усиленного режима)"
         >
           <Filter className="h-4 w-4" /> Требует проверки данных
         </Button>
@@ -202,8 +206,8 @@ export function JuridicalPersonsPage() {
           color="yellow"
         />
         <StatCard
-          title="На усиленном контроле"
-          value={filtered.filter((d) => d.enhanced_regime_1_until || d.intensified_control_until).length}
+          title="Активный усиленный режим"
+          value={filtered.filter((d) => isEnhancedStageActive(d)).length}
           icon={ShieldCheck}
           color="yellow"
         />

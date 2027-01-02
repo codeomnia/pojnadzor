@@ -233,6 +233,7 @@ CREATE TABLE IF NOT EXISTS public.multistory_buildings (
   enhanced_regime_2_until DATE,
   enhanced_inspection_1_date DATE,
   enhanced_inspection_2_date DATE,
+  unscheduled_prescription_check DATE,
   status_raw TEXT,
   status_code TEXT,
   notes TEXT,
@@ -378,6 +379,7 @@ ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_regime
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_regime_2_until DATE;
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_inspection_1_date DATE;
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS enhanced_inspection_2_date DATE;
+ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS unscheduled_prescription_check DATE;
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS status_raw TEXT;
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS status_code TEXT;
 ALTER TABLE public.multistory_buildings ADD COLUMN IF NOT EXISTS notes TEXT;
@@ -703,7 +705,8 @@ SELECT
   enhanced_inspection_2_date,
   status_raw, status_raw AS status, status_code,
   notes, has_data_anomaly, anomaly_note, import_hash,
-  source_file, source_sheet, source_row, zone_id, created_at, updated_at
+  source_file, source_sheet, source_row, zone_id, created_at, updated_at,
+  unscheduled_prescription_check
 FROM public.multistory_buildings;
 
 ALTER VIEW public.apartment_buildings SET (security_invoker = true);
@@ -721,7 +724,8 @@ SELECT
   add_working_days(prescription_deadline, 3) AS unscheduled_act_deadline,
   intensified_control_until, status, created_at,
   status_code, enhanced_regime_1_until, enhanced_regime_2_until,
-  enhanced_inspection_1_date, enhanced_inspection_2_date, has_data_anomaly
+  enhanced_inspection_1_date, enhanced_inspection_2_date, has_data_anomaly,
+  unscheduled_prescription_check
 FROM public.legal_entities WHERE prescription_deadline IS NOT NULL
 
 UNION ALL
@@ -736,7 +740,8 @@ SELECT
   enhanced_regime_1_until AS intensified_control_until,
   status_raw AS status, created_at,
   status_code, enhanced_regime_1_until, enhanced_regime_2_until,
-  enhanced_inspection_1_date, enhanced_inspection_2_date, has_data_anomaly
+  enhanced_inspection_1_date, enhanced_inspection_2_date, has_data_anomaly,
+  unscheduled_prescription_check
 FROM public.multistory_buildings WHERE prescription_due_date IS NOT NULL;
 
 ALTER VIEW public.v_inspection_deadlines SET (security_invoker = true);

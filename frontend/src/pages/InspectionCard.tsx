@@ -12,6 +12,10 @@ import { addWorkingDays } from '@/types';
 import {
   getTrafficLight,
   getArticleHints,
+  validateEnhancedDates,
+  getEnhancedStages,
+  addMonthsToIso,
+  formatDateOnly,
   TRAFFIC_LIGHT_META,
   normalizeStatusCode,
   type DeadlineRecord,
@@ -29,6 +33,13 @@ export default function InspectionCard() {
   const [error, setError] = useState('');
   const [statusValue, setStatusValue] = useState('');
   const [inspectionType, setInspectionType] = useState<'plan' | 'unscheduled'>('plan');
+  // Усиленный режим: контролируемые поля (база I-перевода, I/II-перевод, I/II-дата)
+  const [followup, setFollowup] = useState('');
+  const [r1, setR1] = useState('');
+  const [i1, setI1] = useState('');
+  const [r2, setR2] = useState('');
+  const [i2, setI2] = useState('');
+  const [r2Manual, setR2Manual] = useState(false);
   const isNew = id === 'new' || !id;
   const readOnly = profile?.role === 'viewer';
 
@@ -36,6 +47,13 @@ export default function InspectionCard() {
     if (isNew) {
       setRecord({} as any);
       setStatusValue('');
+      setFollowup('');
+      setR1('');
+      setI1('');
+      setR2('');
+      setI2('');
+      setR2Manual(false);
+      setError('');
       setLoading(false);
       return;
     }
@@ -53,6 +71,15 @@ export default function InspectionCard() {
       if (error) throw error;
       setRecord(data);
       setStatusValue(data.status ?? data.status_raw ?? '');
+      const nextR1 = data.enhanced_regime_1_until ?? data.intensified_control_until ?? '';
+      const nextR2 = data.enhanced_regime_2_until ?? '';
+      setFollowup(data.unscheduled_prescription_check ?? '');
+      setR1(nextR1);
+      setI1(data.enhanced_inspection_1_date ?? data.intensified_control_check ?? '');
+      setR2(nextR2);
+      setI2(data.enhanced_inspection_2_date ?? '');
+      // Если II-перевод совпадает с I-перевод + 3 мес., считаем его автоматическим
+      setR2Manual(Boolean(nextR2) && nextR2 !== addMonthsToIso(nextR1, 3));
     } catch (err: any) {
       setError(err.message || 'Карточка не найдена');
     } finally {
@@ -106,14 +133,14 @@ export default function InspectionCard() {
         updates.control_case_number = formData.get('control_case_number') || null;
         updates.plan_event_date = formData.get('plan_event_date') || null;
         updates.prescription_deadline = formData.get('prescription_deadline') || null;
-        updates.unscheduled_prescription_check = formData.get('unscheduled_prescription_check') || null;
+        updates.unscheduled_prescription_check = followup || null;
         updates.work_suspension_date = formData.get('work_suspension_date') || null;
-        updates.intensified_control_until = formData.get('intensified_control_until') || null;
-        updates.intensified_control_check = formData.get('intensified_control_check') || null;
-        updates.enhanced_regime_1_until = formData.get('intensified_control_until') || null;
-        updates.enhanced_inspection_1_date = formData.get('intensified_control_check') || null;
-        updates.enhanced_regime_2_until = formData.get('enhanced_regime_2_until') || null;
-        updates.enhanced_inspection_2_date = formData.get('enhanced_inspection_2_date') || null;
+        updates.intensified_control_until = r1 || null;
+        updates.intensified_control_check = i1 || null;
+        updates.enhanced_regime_1_until = r1 || null;
+        updates.enhanced_inspection_1_date = i1 || null;
+        updates.enhanced_regime_2_until = r2 || null;
+        updates.enhanced_inspection_2_date = i2 || null;
         updates.violations_found = formData.get('violations_found') ? parseInt(String(formData.get('violations_found')), 10) : null;
         updates.violations_fixed = formData.get('violations_fixed') ? parseInt(String(formData.get('violations_fixed')), 10) : null;
         updates.admin_measures = formData.get('admin_measures') || null;
@@ -166,6 +193,29 @@ export default function InspectionCard() {
     }
   };
 
+  const handleFollowupChange = (value: string) => {
+    // I-перевод обновляем вместе с базой, если он не задан или был подставлен
+    // автоматически (равен предыдущей базе + 3 мес.).
+    const r1Auto = !r1 || r1 === addMonthsToIso(followup, 3);
+    setFollowup(value);
+    if (r1Auto) {
+      const nextR1 = value ? addMonthsToIso(value, 3) ?? '' : '';
+      setR1(nextR1);
+      if (!r2Manual) setR2(nextR1 ? addMonthsToIso(nextR1, 3) ?? '' : '');
+    }
+  };
+
+  const handleR1Change = (value: string) => {
+    setR1(value);
+    // II-перевод автоматически = I-перевод + 3 мес., пока его не изменили вручную
+    if (!r2Manual) setR2(value ? addMonthsToIso(value, 3) ?? '' : '');
+  };
+
+  const handleR2Change = (value: string) => {
+    setR2(value);
+    setR2Manual(Boolean(value));
+  };
+
   const prescriptionDeadline = record.prescription_deadline
     ? new Date(record.prescription_deadline)
     : null;
@@ -180,10 +230,25 @@ export default function InspectionCard() {
   const isOverdue =
     activeActDeadline && new Date(activeActDeadline) < new Date();
 
-  const trafficLight = getTrafficLight((record || {}) as DeadlineRecord);
+  const liveRecord: DeadlineRecord = {
+    ...(record || {}),
+    ...(statusValue ? { status: statusValue, status_raw: statusValue, status_code: null } : {}),
+    unscheduled_prescription_check: followup || null,
+    enhanced_regime_1_until: r1 || null,
+    intensified_control_until: null,
+    enhanced_inspection_1_date: i1 || null,
+    intensified_control_check: null,
+    enhanced_regime_2_until: r2 || null,
+    enhanced_inspection_2_date: i2 || null,
+  };
+  const enhancedIssues = validateEnhancedDates(liveRecord);
+  const enhancedStages = getEnhancedStages(liveRecord);
+  const trafficLight = getTrafficLight(liveRecord);
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
-  const articleHints = getArticleHints(record || {});
+  const articleHints = getArticleHints(liveRecord);
   const statusAccent = STATUS_ACCENT_CLASS[normalizeStatusCode(null, statusValue || null)] ?? '';
+  const limitI = enhancedStages.stage1.limit;
+  const limitII = enhancedStages.stage2.limit;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -372,9 +437,13 @@ export default function InspectionCard() {
               <input
                 type="date"
                 name="unscheduled_prescription_check"
-                defaultValue={record.unscheduled_prescription_check}
+                value={followup}
+                onChange={(e) => handleFollowupChange(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                База для 3-месячного срока I-перевода усиленного режима.
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -393,10 +462,16 @@ export default function InspectionCard() {
               </label>
               <input
                 type="date"
-                name="intensified_control_until"
-                defaultValue={record.intensified_control_until ?? record.enhanced_regime_1_until}
+                name="enhanced_regime_1_until"
+                value={r1}
+                onChange={(e) => handleR1Change(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                {limitI
+                  ? `3 месяца с даты внеплановой проверки — не позднее ${formatDateOnly(limitI)}.`
+                  : '3 месяца с даты внеплановой проверки исполнения предписания.'}
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -404,10 +479,14 @@ export default function InspectionCard() {
               </label>
               <input
                 type="date"
-                name="intensified_control_check"
-                defaultValue={record.intensified_control_check ?? record.enhanced_inspection_1_date}
+                name="enhanced_inspection_1_date"
+                value={i1}
+                onChange={(e) => setI1(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                Дата проверки в период I этапа (не позже I-перевода).
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -416,9 +495,15 @@ export default function InspectionCard() {
               <input
                 type="date"
                 name="enhanced_regime_2_until"
-                defaultValue={record.enhanced_regime_2_until}
+                value={r2}
+                onChange={(e) => handleR2Change(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                {limitII
+                  ? `3 месяца с даты I-перевода — не позднее ${formatDateOnly(limitII)}.`
+                  : 'Подставляется автоматически: I-перевод + 3 месяца.'}
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -427,9 +512,13 @@ export default function InspectionCard() {
               <input
                 type="date"
                 name="enhanced_inspection_2_date"
-                defaultValue={record.enhanced_inspection_2_date}
+                value={i2}
+                onChange={(e) => setI2(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                Дата проверки в период II этапа (с даты I-перевода до II-перевода).
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -464,6 +553,26 @@ export default function InspectionCard() {
               />
             </div>
           </div>
+
+          {enhancedIssues.length > 0 && (
+            <div className="space-y-1.5">
+              {enhancedIssues.map((issue) => (
+                <div
+                  key={issue.code}
+                  className={
+                    issue.level === 'red'
+                      ? 'flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
+                      : issue.level === 'amber'
+                      ? 'flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                      : 'flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200'
+                  }
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{issue.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="label !mb-0">
@@ -520,7 +629,7 @@ export default function InspectionCard() {
           <li>ст. 7-1: о внеплановой проверке Прокуратура уведомляется в день подписания приказа.</li>
           <li>ст. 10: акт плановой проверки — 10 раб. дней; акт внеплановой — 3 раб. дня.</li>
           <li>ст. 10: вручение под расписку — 3 раб. дня; по почте — 5 раб. дней.</li>
-          <li>ст. 8: усиленный режим контроля — до 3 мес. при неисполнении предписания; до 6 мес. при повторных нарушениях.</li>
+          <li>ст. 8: усиленный режим контроля — I-перевод на 3 мес. со дня внеплановой проверки исполнения предписания, затем II-перевод — ещё на 3 мес.; в каждом этапе проводится внеплановая проверка.</li>
         </ul>
         {articleHints.filter((h) => h.level === 'warning').length > 0 && (
           <div className="mt-3 space-y-1.5">

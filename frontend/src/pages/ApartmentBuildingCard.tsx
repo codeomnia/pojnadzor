@@ -12,10 +12,15 @@ import { addWorkingDays, formatDate } from '@/types';
 import {
   getTrafficLight,
   getArticleHints,
+  validateEnhancedDates,
+  getEnhancedStages,
+  addMonthsToIso,
+  formatDateOnly,
   TRAFFIC_LIGHT_META,
   normalizeStatusCode,
   type DeadlineRecord,
 } from '@/lib/deadlines';
+import { showToast } from '@/components/Toast';
 import {
   isMissingSchemaError,
   normalizeLegacyMultistory,
@@ -40,6 +45,13 @@ export default function ApartmentBuildingCard() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [statusValue, setStatusValue] = useState('');
+  // Усиленный режим: контролируемые поля (база I-перевода, I/II-перевод, I/II-дата)
+  const [followup, setFollowup] = useState('');
+  const [r1, setR1] = useState('');
+  const [i1, setI1] = useState('');
+  const [r2, setR2] = useState('');
+  const [i2, setI2] = useState('');
+  const [r2Manual, setR2Manual] = useState(false);
   const isNew = id === 'new' || !id;
   const readOnly = profile?.role === 'viewer';
 
@@ -47,6 +59,13 @@ export default function ApartmentBuildingCard() {
     if (isNew) {
       setRecord({} as any);
       setStatusValue('');
+      setFollowup('');
+      setR1('');
+      setI1('');
+      setR2('');
+      setI2('');
+      setR2Manual(false);
+      setError('');
       setLoading(false);
       return;
     }
@@ -81,6 +100,15 @@ export default function ApartmentBuildingCard() {
       if (loadError) throw loadError;
       setRecord(data);
       setStatusValue(data.status_raw ?? data.status ?? '');
+      const nextR1 = data.enhanced_regime_1_until ?? '';
+      const nextR2 = data.enhanced_regime_2_until ?? '';
+      setFollowup(data.unscheduled_prescription_check ?? '');
+      setR1(nextR1);
+      setI1(data.enhanced_inspection_1_date ?? '');
+      setR2(nextR2);
+      setI2(data.enhanced_inspection_2_date ?? '');
+      // Если II-перевод совпадает с I-перевод + 3 мес., считаем его автоматическим
+      setR2Manual(Boolean(nextR2) && nextR2 !== addMonthsToIso(nextR1, 3));
     } catch (err: any) {
       setError(err.message || 'Карточка не найдена');
     } finally {
@@ -131,10 +159,11 @@ export default function ApartmentBuildingCard() {
         violations_found: intOrNull(formData.get('violations_found')),
         violations_resolved: intOrNull(formData.get('violations_resolved')),
         prescription_due_date: (formData.get('prescription_due_date') as string) || null,
-        enhanced_regime_1_until: (formData.get('enhanced_regime_1_until') as string) || null,
-        enhanced_inspection_1_date: (formData.get('enhanced_inspection_1_date') as string) || null,
-        enhanced_regime_2_until: (formData.get('enhanced_regime_2_until') as string) || null,
-        enhanced_inspection_2_date: (formData.get('enhanced_inspection_2_date') as string) || null,
+        unscheduled_prescription_check: followup || null,
+        enhanced_regime_1_until: r1 || null,
+        enhanced_inspection_1_date: i1 || null,
+        enhanced_regime_2_until: r2 || null,
+        enhanced_inspection_2_date: i2 || null,
         status_raw: (formData.get('status_raw') as string) || null,
         notes: (formData.get('notes') as string) || null,
         // Код статуса пересчитает триггер БД из status_raw
@@ -192,16 +221,34 @@ export default function ApartmentBuildingCard() {
         }
       };
 
+      let savedWithoutBase = false;
       try {
         await saveCanonical(updates);
       } catch (err) {
         if (!isMissingSchemaError(err)) throw err;
-        await saveLegacy(legacy);
-        if (updates.enhanced_regime_2_until || updates.enhanced_inspection_2_date) {
-          setError(
-            'Сохранено в старую схему: поля II-перевода/II-даты станут доступны после применения supabase/schema.sql.'
-          );
+        // До применения миграции 007 колонки unscheduled_prescription_check
+        // ещё нет — сохраняем остальные поля в каноническую таблицу.
+        const { unscheduled_prescription_check: _omitBase, ...updatesWithoutBase } = updates;
+        try {
+          await saveCanonical(updatesWithoutBase);
+          savedWithoutBase = true;
+        } catch (err2) {
+          if (!isMissingSchemaError(err2)) throw err2;
+          await saveLegacy(legacy);
+          if (updates.enhanced_regime_2_until || updates.enhanced_inspection_2_date) {
+            showToast(
+              'Сохранено в старую схему: поля II-перевода/II-даты станут доступны после применения supabase/schema.sql.',
+              'error'
+            );
+          }
         }
+      }
+
+      if (savedWithoutBase && followup) {
+        showToast(
+          'Дата внеплановой проверки не сохранена: примените миграцию 007_enhanced_regime_3_3.sql',
+          'error'
+        );
       }
 
       setSaving(false);
@@ -212,6 +259,29 @@ export default function ApartmentBuildingCard() {
     }
   };
 
+  const handleFollowupChange = (value: string) => {
+    // I-перевод обновляем вместе с базой, если он не задан или был подставлен
+    // автоматически (равен предыдущей базе + 3 мес.).
+    const r1Auto = !r1 || r1 === addMonthsToIso(followup, 3);
+    setFollowup(value);
+    if (r1Auto) {
+      const nextR1 = value ? addMonthsToIso(value, 3) ?? '' : '';
+      setR1(nextR1);
+      if (!r2Manual) setR2(nextR1 ? addMonthsToIso(nextR1, 3) ?? '' : '');
+    }
+  };
+
+  const handleR1Change = (value: string) => {
+    setR1(value);
+    // II-перевод автоматически = I-перевод + 3 мес., пока его не изменили вручную
+    if (!r2Manual) setR2(value ? addMonthsToIso(value, 3) ?? '' : '');
+  };
+
+  const handleR2Change = (value: string) => {
+    setR2(value);
+    setR2Manual(Boolean(value));
+  };
+
   const prescriptionDeadline = record.prescription_due_date
     ? new Date(record.prescription_due_date)
     : null;
@@ -220,11 +290,26 @@ export default function ApartmentBuildingCard() {
     : null;
   const isOverdueAct = actDeadline && new Date(actDeadline) < new Date();
 
-  const trafficLight = getTrafficLight((record || {}) as DeadlineRecord);
+  const liveRecord: DeadlineRecord = {
+    ...(record || {}),
+    ...(statusValue ? { status: statusValue, status_raw: statusValue, status_code: null } : {}),
+    unscheduled_prescription_check: followup || null,
+    enhanced_regime_1_until: r1 || null,
+    intensified_control_until: null,
+    enhanced_inspection_1_date: i1 || null,
+    intensified_control_check: null,
+    enhanced_regime_2_until: r2 || null,
+    enhanced_inspection_2_date: i2 || null,
+  };
+  const enhancedIssues = validateEnhancedDates(liveRecord);
+  const enhancedStages = getEnhancedStages(liveRecord);
+  const trafficLight = getTrafficLight(liveRecord);
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
-  const articleHints = getArticleHints(record || {});
+  const articleHints = getArticleHints(liveRecord);
   const warningHints = articleHints.filter((h) => h.level === 'warning');
   const statusAccent = STATUS_ACCENT_CLASS[normalizeStatusCode(null, statusValue || null)] ?? '';
+  const limitI = enhancedStages.stage1.limit;
+  const limitII = enhancedStages.stage2.limit;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -346,40 +431,73 @@ export default function ApartmentBuildingCard() {
               />
             </div>
             <div className="space-y-2">
+              <label className="label !mb-0">Внеплановая проверка исполнения предписания (дата)</label>
+              <input
+                type="date"
+                name="unscheduled_prescription_check"
+                value={followup}
+                onChange={(e) => handleFollowupChange(e.target.value)}
+                className="input-field"
+              />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                База для 3-месячного срока I-перевода усиленного режима.
+              </p>
+            </div>
+            <div className="space-y-2">
               <label className="label !mb-0">I-перевод: усиленный режим до</label>
               <input
                 type="date"
                 name="enhanced_regime_1_until"
-                defaultValue={record.enhanced_regime_1_until ?? ''}
+                value={r1}
+                onChange={(e) => handleR1Change(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                {limitI
+                  ? `3 месяца с даты внеплановой проверки — не позднее ${formatDateOnly(limitI)}.`
+                  : '3 месяца с даты внеплановой проверки исполнения предписания.'}
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">I-дата: внеплановая проверка в период усиленного режима</label>
               <input
                 type="date"
                 name="enhanced_inspection_1_date"
-                defaultValue={record.enhanced_inspection_1_date ?? ''}
+                value={i1}
+                onChange={(e) => setI1(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                Дата проверки в период I этапа (не позже I-перевода).
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">II-перевод: продление усиленного режима до</label>
               <input
                 type="date"
                 name="enhanced_regime_2_until"
-                defaultValue={record.enhanced_regime_2_until ?? ''}
+                value={r2}
+                onChange={(e) => handleR2Change(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                {limitII
+                  ? `3 месяца с даты I-перевода — не позднее ${formatDateOnly(limitII)}.`
+                  : 'Подставляется автоматически: I-перевод + 3 месяца.'}
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">II-дата: внеплановая проверка в период продления</label>
               <input
                 type="date"
                 name="enhanced_inspection_2_date"
-                defaultValue={record.enhanced_inspection_2_date ?? ''}
+                value={i2}
+                onChange={(e) => setI2(e.target.value)}
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                Дата проверки в период II этапа (с даты I-перевода до II-перевода).
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">Выявлено нарушений</label>
@@ -410,6 +528,26 @@ export default function ApartmentBuildingCard() {
               />
             </div>
           </div>
+
+          {enhancedIssues.length > 0 && (
+            <div className="space-y-1.5">
+              {enhancedIssues.map((issue) => (
+                <div
+                  key={issue.code}
+                  className={
+                    issue.level === 'red'
+                      ? 'flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
+                      : issue.level === 'amber'
+                      ? 'flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                      : 'flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200'
+                  }
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{issue.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {(record.violations_found_raw || record.violations_resolved_raw) && (
             <div className="rounded-xl border border-ink-200/70 bg-ink-50/70 p-3 text-xs text-ink-600 dark:border-ink-800 dark:bg-ink-900/60 dark:text-ink-300">
@@ -469,7 +607,7 @@ export default function ApartmentBuildingCard() {
           <li>ст. 7: плановая проверка — до 1 месяца; внеплановая — до 15 рабочих дней.</li>
           <li>ст. 7-1: о внеплановой проверке Прокуратура уведомляется в день подписания приказа.</li>
           <li>ст. 8: плановые проверки — не чаще 1 раза в 3 года.</li>
-          <li>ст. 8: усиленный режим контроля — до 3 мес. (I-перевод); при повторных нарушениях продление — до 6 мес. (II-перевод).</li>
+          <li>ст. 8: усиленный режим контроля — I-перевод на 3 мес. со дня внеплановой проверки исполнения предписания, затем II-перевод — ещё на 3 мес.; в каждом этапе проводится внеплановая проверка.</li>
           <li>ст. 10: акт плановой проверки — 10 раб. дней; акт внеплановой — 3 раб. дня; вручение под расписку — 3 раб. дня; по почте — 5 раб. дней.</li>
         </ul>
         {warningHints.length > 0 && (

@@ -72,6 +72,7 @@ export function normalizeLegacyMultistory(row: any): any {
     enhanced_inspection_1_date:
       row.enhanced_inspection_1_date ?? row.intensified_control_check ?? null,
     enhanced_inspection_2_date: row.enhanced_inspection_2_date ?? null,
+    unscheduled_prescription_check: row.unscheduled_prescription_check ?? null,
     status_raw: row.status_raw ?? row.status ?? null,
     status_code: row.status_code ?? null,
     has_data_anomaly: row.has_data_anomaly === true,

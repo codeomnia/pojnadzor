@@ -3,7 +3,9 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/layout';
-import { addWorkingDays, getVisibleDepartments, DEPARTMENTS, type UserRole } from '@/types';
+import { getVisibleDepartments, DEPARTMENTS, type UserRole } from '@/types';
+import { fetchAllByDepartment, fetchAllRows, pgrestInList, type DepartmentScope } from '@/lib/fetchAll';
+import { isEnhancedStageActive, isOverdueAct, isWarningAct } from '@/lib/deadlines';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,56 +30,49 @@ export default function ManagerDashboardPage() {
     setLoading(true);
 
     try {
-      // Меняем count: 'exact' на count: 'estimated' — статистика загружается в 10–100× быстрее
-      const countEst = { count: 'estimated' };
+      // Загружаем полные выборки с пагинацией (range), а не один запрос:
+      // PostgREST отдаёт максимум max-rows (1000) строк за запрос, из-за чего
+      // прежние итоги и разбивка по подразделениям занижались.
+      const buildScoped = (table: string, select: string, scope: DepartmentScope) => {
+        let q = supabase.from(table).select(select).order('id', { ascending: true });
+        if (scope.department) q = q.eq('department', scope.department);
+        if (scope.onlyNullDepartment) q = q.is('department', null);
+        if (scope.excludeDepartments) {
+          q = q.not('department', 'in', pgrestInList(scope.excludeDepartments));
+        }
+        return q;
+      };
 
-      const [jpRes, abRes, firesRes, ignRes, zonesRes] = await Promise.all([
-        supabase
-          .from('juridical_persons')
-          .select('id, department, prescription_deadline, intensified_control_until, status', countEst)
-          .order('id', { ascending: true }),
-        supabase
-          .from('apartment_buildings')
-          .select('id, department, prescription_deadline, intensified_control_until', countEst)
-          .order('id', { ascending: true }),
-        supabase
-          .from('fires')
-          .select('id, department, damage_amount', countEst)
-          .order('id', { ascending: true }),
-        supabase
-          .from('ignitions')
-          .select('id, department, area_sqm', countEst)
-          .order('id', { ascending: true }),
-        supabase.from('zones').select('*'),
+      const jpFields =
+        'id, department, prescription_deadline, unscheduled_prescription_check, status, status_raw, status_code, enhanced_regime_1_until, enhanced_regime_2_until, enhanced_inspection_1_date, enhanced_inspection_2_date, intensified_control_until, intensified_control_check';
+
+      const [jp, ab, fires, ign, zones] = await Promise.all([
+        fetchAllByDepartment<any>((scope) =>
+          buildScoped('juridical_persons', jpFields, scope)
+        ),
+        // apartment_buildings — представление; select('*') не падает до миграции 007
+        // (колонка unscheduled_prescription_check появляется после неё).
+        fetchAllByDepartment<any>((scope) => buildScoped('apartment_buildings', '*', scope)),
+        fetchAllByDepartment<any>((scope) =>
+          buildScoped('fires', 'id, department, damage_amount', scope)
+        ),
+        fetchAllByDepartment<any>((scope) =>
+          buildScoped('ignitions', 'id, department, area_sqm', scope)
+        ),
+        fetchAllRows<any>(() => supabase.from('zones').select('*').order('id'), 1000),
       ]);
-
-      const jp = (jpRes.data ?? []) as any[];
-      const ab = (abRes.data ?? []) as any[];
-      const fires = (firesRes.data ?? []) as any[];
-      const ign = (ignRes.data ?? []) as any[];
-      const zones = (zonesRes.data ?? []) as any[];
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      const overdueJP = jp.filter(
-        (d) => d.prescription_deadline && new Date(d.prescription_deadline) < now
-      ).length;
+      // Просроченные акты и акты на контроле — по тем же правилам, что светофор.
+      const overdueJP = jp.filter((d) => isOverdueAct(d, now)).length;
+      const warningJP = jp.filter((d) => isWarningAct(d, now)).length;
 
-      const warningJP = jp.filter((d) => {
-        if (!d.prescription_deadline) return false;
-        const deadline = addWorkingDays(new Date(d.prescription_deadline), 10);
-        const dNow = new Date();
-        dNow.setHours(0, 0, 0, 0);
-        deadline.setHours(0, 0, 0, 0);
-        const diff = (deadline.getTime() - dNow.getTime()) / (1000 * 60 * 60 * 24);
-        return diff <= 2 && diff >= 0;
-      }).length;
-
-      const intensifiedCount = [
-        ...jp.filter((d) => d.intensified_control_until),
-        ...ab.filter((d) => d.intensified_control_until),
-      ].length;
+      // Усиленный контроль — только активные (идущие, незакрытые) этапы.
+      const intensifiedCount =
+        jp.filter((d) => isEnhancedStageActive(d, now)).length +
+        ab.filter((d) => isEnhancedStageActive(d, now)).length;
 
       const totalDamage = fires.reduce(
         (sum, d) => sum + (Number(d.damage_amount) || 0),
@@ -96,8 +91,8 @@ export default function ManagerDashboardPage() {
         totalDamage: totalDamage.toLocaleString('ru-RU'),
       });
 
-      // Статистика по подразделениям — считаем по уже загруженным данным
-      // (RLS уже ограничивает выборку доступными пользователю подразделениями)
+      // Статистика по подразделениям — по уже загруженным данным
+      // (RLS ограничивает выборку доступными пользователю подразделениями)
       const visibleDepts = getVisibleDepartments(profile?.role as UserRole, profile?.department);
       const deptList = visibleDepts.length > 0 ? visibleDepts : DEPARTMENTS;
 
@@ -106,16 +101,12 @@ export default function ManagerDashboardPage() {
         const abDept = ab.filter((d) => d.department === dept);
         const firesDept = fires.filter((d) => d.department === dept);
 
-        const overdue = jpDept.filter(
-          (d) => d.prescription_deadline && new Date(d.prescription_deadline) < now
-        ).length;
-
         return {
           department: dept,
           juridical_persons: jpDept.length,
           apartment_buildings: abDept.length,
           fires: firesDept.length,
-          overdue_acts: overdue,
+          overdue_acts: jpDept.filter((d) => isOverdueAct(d, now)).length,
           total_damage: firesDept.reduce(
             (sum, d) => sum + (Number(d.damage_amount) || 0),
             0
@@ -250,7 +241,7 @@ export default function ManagerDashboardPage() {
             <div>
               <p className="label !mb-0">ст. 8</p>
               <p className="text-sm text-gray-900">Усиленный режим контроля</p>
-              <p className="text-sm text-gray-600">До 3 мес. при неисполнении предписания; до 6 мес. при повторных нарушениях.</p>
+              <p className="text-sm text-gray-600">I-перевод — 3 мес. со дня внеплановой проверки исполнения предписания, затем II-перевод — ещё 3 мес.</p>
             </div>
             <CheckCircle2 className="h-5 w-5 text-gray-400" />
           </div>
