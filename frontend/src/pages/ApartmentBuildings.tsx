@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
+import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck } from 'lucide-react';
@@ -237,6 +238,17 @@ export function ApartmentBuildingsPage() {
           groupBy={getRecordStatusCode}
           groups={STATUS_GROUPS as any}
           defaultView="groups"
+          tableMinWidth={1560}
+          renderDetail={(row) => (
+            <RowDetail
+              fields={[
+                { label: 'Статус (полная формулировка)', value: textOrNull(row.status_raw ?? row.status) },
+                { label: 'Выявленные нарушения (полный текст)', value: textOrNull(row.violations_found), full: true, tone: 'danger' },
+                { label: 'Устранённые нарушения (полный текст)', value: textOrNull(row.violations_resolved), full: true, tone: 'success' },
+                { label: 'Примечание (инспектор, пометки)', value: textOrNull(row.notes), full: true },
+              ]}
+            />
+          )}
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}

@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ExportButton } from '@/components/ExportButton';
 import {
@@ -54,6 +54,10 @@ interface DataTableProps<T extends DataRow> {
   groups?: DataGroup[];
   /** Начальный вид: обычный список или группы. По умолчанию list (или выбор из localStorage). */
   defaultView?: 'list' | 'groups';
+  /** Содержимое раскрывающейся детальной строки (длинные поля записи). */
+  renderDetail?: (row: T) => React.ReactNode;
+  /** Минимальная ширина таблицы в px: включает горизонтальную прокрутку широких реестров. */
+  tableMinWidth?: number;
 }
 
 const TITLE_KEYS = ['name', 'building_address', 'address', 'settlement', 'fire_card_number', 'object_name'];
@@ -146,6 +150,8 @@ export function DataTable<T extends DataRow>({
   groupBy,
   groups,
   defaultView = 'list',
+  renderDetail,
+  tableMinWidth,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -179,6 +185,10 @@ export function DataTable<T extends DataRow>({
   // Состояние сворачиваемых групп и порогов «показать ещё».
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
+  // Раскрытые детальные строки.
+  const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+  const rowExpandKey = (row: T, i: number) => String((row as any)?.id ?? `row-${i}`);
+  const toggleRow = (key: string) => setOpenRows((s) => ({ ...s, [key]: !s[key] }));
 
   useEffect(() => {
     setPage(1);
@@ -440,29 +450,51 @@ export function DataTable<T extends DataRow>({
         rowLink ? 'cursor-pointer' : ''
       } ${rowClassName?.(row) ?? ''}`}
     >
-      {columns.map((col) => {
+      {columns.map((col, ci) => {
         const raw = row[col.key];
         const content = col.render ? col.render(raw, row) : isEmpty(raw) ? '—' : String(raw);
         const isTitle = titleColumn && col.key === titleColumn.key;
+        const rk = rowExpandKey(row, i);
+        const rowOpen = !!openRows[rk];
         return (
           <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5">
-            {isTitle && row.department && !hasDeptColumn && (
-              <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
-                {row.department}
-              </span>
-            )}
-            {col.render ? (
-              <div className="break-words leading-snug">{content}</div>
-            ) : (
-              <div
-                className={`line-clamp-2 break-words leading-snug ${
-                  isEmpty(raw) ? 'text-ink-300 dark:text-ink-600' : ''
-                }`}
-                title={isEmpty(raw) ? undefined : String(raw)}
-              >
-                {content}
+            <div className={renderDetail && ci === 0 ? 'flex items-start gap-1' : 'contents'}>
+              {renderDetail && ci === 0 && (
+                <button
+                  type="button"
+                  aria-label={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
+                  aria-expanded={rowOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleRow(rk);
+                  }}
+                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-400 transition hover:bg-ink-200/70 hover:text-brand-600 dark:hover:bg-ink-700 dark:hover:text-rose-300"
+                >
+                  <ChevronRight
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${rowOpen ? 'rotate-90' : ''}`}
+                  />
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
+                {isTitle && row.department && !hasDeptColumn && (
+                  <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
+                    {row.department}
+                  </span>
+                )}
+                {col.render ? (
+                  <div className="break-words leading-snug">{content}</div>
+                ) : (
+                  <div
+                    className={`line-clamp-2 break-words leading-snug ${
+                      isEmpty(raw) ? 'text-ink-300 dark:text-ink-600' : ''
+                    }`}
+                    title={isEmpty(raw) ? undefined : String(raw)}
+                  >
+                    {content}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </td>
         );
       })}
@@ -480,6 +512,25 @@ export function DataTable<T extends DataRow>({
       )}
     </tr>
   );
+
+  const renderDesktopRows = (row: T, i: number) => {
+    const rk = rowExpandKey(row, i);
+    return (
+      <Fragment key={rk}>
+        {renderDesktopRow(row, i)}
+        {renderDetail && openRows[rk] && (
+          <tr>
+            <td
+              colSpan={colCount}
+              className="!p-4 align-top border-b border-ink-200 bg-ink-50/90 dark:border-ink-800 dark:bg-ink-950/50"
+            >
+              {renderDetail(row)}
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  };
 
   const renderMobileCard = (row: T, i: number) => {
     const rowKey = String(row.id ?? `${currentPage}-${i}`);
@@ -544,6 +595,34 @@ export function DataTable<T extends DataRow>({
                 {showAll ? 'Свернуть' : 'Показать все поля'}
               </button>
             )}
+            {renderDetail && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleRow(rowKey);
+                  }}
+                  aria-expanded={!!openRows[rowKey]}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-600 dark:text-rose-300"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      openRows[rowKey] ? 'rotate-180' : '-rotate-90'
+                    }`}
+                  />
+                  {openRows[rowKey] ? 'Скрыть подробности' : 'Подробнее'}
+                </button>
+                {openRows[rowKey] && (
+                  <div
+                    className="mt-2 rounded-xl border border-ink-200/80 bg-ink-50/80 p-3 dark:border-ink-800 dark:bg-ink-950/40"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {renderDetail(row)}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           {rowLink && <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-300" />}
         </div>
@@ -565,8 +644,11 @@ export function DataTable<T extends DataRow>({
       ) : (
         <>
           {/* Desktop table: fixed layout so every column fits the page width */}
-          <div className="hidden lg:block">
-            <table className="w-full table-fixed border-collapse">
+          <div className="hidden lg:block overflow-x-auto">
+            <table
+              className="w-full table-fixed border-collapse"
+              style={tableMinWidth ? { minWidth: tableMinWidth } : undefined}
+            >
               <colgroup>
                 {colWeights.cols.map((w, i) => (
                   <col key={i} style={{ width: `${w}%` }} />
@@ -638,7 +720,7 @@ export function DataTable<T extends DataRow>({
                           </div>
                         </td>
                       </tr>
-                      {visibleRows.map((row, i) => renderDesktopRow(row, i))}
+                      {visibleRows.map((row, i) => renderDesktopRows(row, i))}
                       {open && remaining > 0 && (
                         <tr>
                           <td colSpan={colCount} className="!border-0 bg-transparent !p-0">
@@ -659,7 +741,7 @@ export function DataTable<T extends DataRow>({
                   );
                 })
               ) : (
-                <tbody>{paged.map((row, i) => renderDesktopRow(row, i))}</tbody>
+                <tbody>{paged.map((row, i) => renderDesktopRows(row, i))}</tbody>
               )}
             </table>
           </div>

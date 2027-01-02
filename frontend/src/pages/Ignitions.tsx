@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
+import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { AlertTriangle, Flame, Plus, Users, Ruler } from 'lucide-react';
@@ -115,6 +116,14 @@ export function IgnitionsPage() {
           exportFilename="ignitions"
           showExport
           rowLink={(row) => `/ignitions/${row.id}`}
+          renderDetail={(row) => (
+            <RowDetail
+              fields={[
+                { label: 'Принятое решение (дознание, проверка, решение, дата)', value: textOrNull(row.decision), full: true },
+                { label: 'Примечание', value: textOrNull(row.notes), full: true },
+              ]}
+            />
+          )}
           emptyMessage="Записей не найдено"
         />
       )}

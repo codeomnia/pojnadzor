@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
+import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { ShieldAlert, Flame, Plus, Users, RotateCcw } from 'lucide-react';
@@ -24,6 +25,36 @@ const COLUMNS = [
   { key: 'cause', label: 'Причина' },
   { key: 'damage_amount', label: 'Ущерб руб.' },
   { key: 'guilty_person', label: 'Виновное лицо' },
+  {
+    key: 'injured',
+    label: 'Травмы',
+    render: (v: any) =>
+      v ? (
+        <span
+          title={String(v)}
+          className="line-clamp-1 max-w-[150px] rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          {String(v)}
+        </span>
+      ) : (
+        <span className="text-ink-300 dark:text-ink-600">—</span>
+      ),
+  },
+  {
+    key: 'deceased',
+    label: 'Погибшие',
+    render: (v: any) =>
+      v ? (
+        <span
+          title={String(v)}
+          className="line-clamp-1 max-w-[150px] rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300"
+        >
+          {String(v)}
+        </span>
+      ) : (
+        <span className="text-ink-300 dark:text-ink-600">—</span>
+      ),
+  },
 ];
 
 export function FiresPage() {
@@ -113,6 +144,18 @@ export function FiresPage() {
           exportFilename="fires"
           showExport
           rowLink={(row) => `/fires/${row.id}`}
+          tableMinWidth={1320}
+          renderDetail={(row) => (
+            <RowDetail
+              fields={[
+                { label: 'Получили травмы (Ф.И.О., г.р., статус)', value: textOrNull(row.injured), tone: 'warning' },
+                { label: 'Сведения о погибших (Ф.И.О., г.р., статус)', value: textOrNull(row.deceased), tone: 'danger' },
+                { label: 'Принятое решение по пожару (УД / отказ / №)', value: textOrNull(row.decision), full: true },
+                { label: 'Принятые меры, возмещение ущерба', value: textOrNull(row.measures), full: true },
+                { label: 'Примечание', value: textOrNull(row.notes), full: true },
+              ]}
+            />
+          )}
           emptyMessage="Записей не найдено"
         />
       )}

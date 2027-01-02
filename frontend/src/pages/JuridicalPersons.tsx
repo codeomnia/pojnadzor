@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
+import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -124,6 +125,12 @@ export function JuridicalPersonsPage() {
       { key: 'control_case_zone', label: 'Зона' },
       { key: 'plan_event_date', label: 'Плановая проверка (дата)' },
       { key: 'prescription_deadline', label: 'Срок предписания' },
+      { key: 'unscheduled_prescription_check', label: 'Внеплан. проверка' },
+      { key: 'work_suspension_date', label: 'Приостановка' },
+      { key: 'enhanced_regime_1_until', label: 'Усил. I-перев. до' },
+      { key: 'enhanced_regime_2_until', label: 'Усил. II-перев. до' },
+      { key: 'enhanced_inspection_1_date', label: 'Усил. I-проверка' },
+      { key: 'enhanced_inspection_2_date', label: 'Усил. II-проверка' },
       { key: 'violations_found', label: 'Наруш. выявлено' },
       { key: 'violations_fixed', label: 'Наруш. устранено' },
       {
@@ -213,6 +220,21 @@ export function JuridicalPersonsPage() {
           groupBy={getRecordStatusCode}
           groups={STATUS_GROUPS as any}
           defaultView="groups"
+          tableMinWidth={1760}
+          renderDetail={(row) => (
+            <RowDetail
+              fields={[
+                { label: 'Внеплановая проверка исполнения предписания', value: textOrNull(row.unscheduled_prescription_check) },
+                { label: 'Приостановка работы / эксплуатации', value: textOrNull(row.work_suspension_date) },
+                { label: 'Усиленный режим: I-перевод до', value: textOrNull(row.enhanced_regime_1_until ?? row.intensified_control_until) },
+                { label: 'Усиленный режим: II-перевод до', value: textOrNull(row.enhanced_regime_2_until) },
+                { label: 'Проверка в усиленном режиме: I-дата', value: textOrNull(row.enhanced_inspection_1_date ?? row.intensified_control_check) },
+                { label: 'Проверка в усиленном режиме: II-дата', value: textOrNull(row.enhanced_inspection_2_date) },
+                { label: 'Меры административного воздействия (протоколы, штрафы)', value: textOrNull(row.admin_measures), full: true },
+                { label: 'Примечания (ликвидация, реорганизация, жалобы и др.)', value: textOrNull(row.notes), full: true },
+              ]}
+            />
+          )}
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}
