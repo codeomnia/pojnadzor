@@ -50,6 +50,7 @@ const REGISTRY_LINKS = [
   { name: 'Многоэтажки', desc: 'Многоквартирные дома и нарушения', href: '/apartment-buildings', icon: Landmark, tone: 'from-sky-500 to-cyan-500' },
   { name: 'Пожары', desc: 'Картотека пожаров и ущерба', href: '/fires', icon: ShieldAlert, tone: 'from-rose-500 to-red-600' },
   { name: 'Возгорания', desc: 'Картотека возгораний', href: '/ignitions', icon: AlertTriangle, tone: 'from-amber-500 to-orange-500' },
+  { name: 'Статистика пожаров', desc: 'Своды по годам, причинам, объектам', href: '/fire-stats', icon: BarChart3, tone: 'from-violet-500 to-fuchsia-600' },
 ];
 
 const MANAGER_LINKS = [

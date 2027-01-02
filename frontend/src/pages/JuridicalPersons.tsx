@@ -108,6 +108,7 @@ export function JuridicalPersonsPage() {
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(() => searchParams.get('q') ?? '');
+  const [yearFilter, setYearFilter] = useState(() => searchParams.get('year') ?? '');
   const [monthYearFilter, setMonthYearFilter] = useState(() => searchParams.get('month') ?? '');
   const [tableView, setTableView] = useState<'compact' | 'full'>('compact');
 
@@ -116,6 +117,15 @@ export function JuridicalPersonsPage() {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (v.trim()) next.set('q', v); else next.delete('q');
+      return next;
+    }, { replace: true });
+  };
+  const updateYear = (v: string) => {
+    setYearFilter(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v) next.set('year', v); else next.delete('year');
+      if (v && monthYearFilter && !monthYearFilter.endsWith(`.${v}`)) { next.delete('month'); setMonthYearFilter(''); }
       return next;
     }, { replace: true });
   };
@@ -202,20 +212,38 @@ export function JuridicalPersonsPage() {
     }
   }, []);
 
+  const yearOf = (row: any) => {
+    const raw = String(row.planned_month_year ?? '').trim();
+    const m = raw.match(/(20\d{2})/);
+    if (m) return m[1];
+    const d = String(row.plan_event_date ?? '').slice(0, 4);
+    if (/^20\d{2}$/.test(d)) return d;
+    return '';
+  };
+
+  const yearOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data) {
+      const y = yearOf(row);
+      if (y) counts.set(y, (counts.get(y) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [data]);
+
   const monthOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of data) {
       const raw = String(row.planned_month_year ?? '').trim();
       if (!raw) continue;
-      // Нормализуем "MM.YYYY" / "MM.YYYYг." / "MM.YYг." в ключ MM.YYYY
       const m = raw.replace(/\s*г\.?$/i, '').trim().match(/^(\d{1,2})\.(\d{2}|\d{4})$/);
       if (m) {
         const mm = m[1].padStart(2, '0');
         const yy = m[2].length === 2 ? `20${m[2]}` : m[2];
         const key = `${mm}.${yy}`;
+        if (yearFilter && yy !== yearFilter) continue;
         counts.set(key, (counts.get(key) ?? 0) + 1);
       } else {
-        // Нестандартный формат (диапазон и т.п.) — оставляем как есть
+        if (yearFilter && !raw.includes(yearFilter)) continue;
         counts.set(raw, (counts.get(raw) ?? 0) + 1);
       }
     }
@@ -228,7 +256,7 @@ export function JuridicalPersonsPage() {
         if (pb) return 1;
         return a[0].localeCompare(b[0], 'ru');
       });
-  }, [data]);
+  }, [data, yearFilter]);
 
   const filtered = useMemo(() => {
     let rows = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
@@ -238,6 +266,9 @@ export function JuridicalPersonsPage() {
         const hay = `${d.name ?? ''} ${d.object_name ?? ''} ${d.factual_address ?? ''} ${d.control_case_number ?? ''} ${d.control_case_raw ?? ''} ${d.department ?? ''} ${d.notes ?? ''}`.toLowerCase();
         return hay.includes(query);
       });
+    }
+    if (yearFilter) {
+      rows = rows.filter((d) => yearOf(d) === yearFilter);
     }
     const my = monthYearFilter.trim();
     if (my) {
@@ -251,7 +282,7 @@ export function JuridicalPersonsPage() {
       });
     }
     return rows;
-  }, [data, deptFilter, q, monthYearFilter]);
+  }, [data, deptFilter, q, yearFilter, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -437,6 +468,17 @@ export function JuridicalPersonsPage() {
             </button>
           )}
         </div>
+        <select
+          value={yearFilter}
+          onChange={(e) => updateYear(e.target.value)}
+          className="input-field select-field w-36"
+          title="Фильтр по году плановой проверки"
+        >
+          <option value="">Все годы</option>
+          {yearOptions.map(([value, count]) => (
+            <option key={value} value={value}>{value} ({count})</option>
+          ))}
+        </select>
         <select
           value={monthYearFilter}
           onChange={(e) => updateMonth(e.target.value)}

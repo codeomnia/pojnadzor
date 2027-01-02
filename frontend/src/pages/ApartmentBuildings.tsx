@@ -101,6 +101,7 @@ export function ApartmentBuildingsPage() {
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(() => searchParams.get('q') ?? '');
+  const [yearFilter, setYearFilter] = useState(() => searchParams.get('year') ?? '');
   const [monthYearFilter, setMonthYearFilter] = useState(() => searchParams.get('month') ?? '');
   const [tableView, setTableView] = useState<'compact' | 'full'>('compact');
 
@@ -109,6 +110,15 @@ export function ApartmentBuildingsPage() {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (v.trim()) next.set('q', v); else next.delete('q');
+      return next;
+    }, { replace: true });
+  };
+  const updateYear = (v: string) => {
+    setYearFilter(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v) next.set('year', v); else next.delete('year');
+      if (v && monthYearFilter && !monthYearFilter.endsWith(`.${v}`)) { next.delete('month'); setMonthYearFilter(''); }
       return next;
     }, { replace: true });
   };
@@ -208,12 +218,22 @@ export function ApartmentBuildingsPage() {
     }
   }, []);
 
+  const yearOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data) {
+      const y = String(row.vmk_date ?? '').slice(0, 4);
+      if (/^\d{4}$/.test(y)) counts.set(y, (counts.get(y) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [data]);
+
   const monthOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of data) {
       const raw = String(row.vmk_date ?? '').slice(0, 10);
       const m = raw.match(/^(\d{4})-(\d{2})/);
       if (!m) continue;
+      if (yearFilter && m[1] !== yearFilter) continue;
       const key = `${m[2]}.${m[1]}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
@@ -222,7 +242,7 @@ export function ApartmentBuildingsPage() {
       const [mb, yb] = b[0].split('.');
       return `${ya}-${ma}`.localeCompare(`${yb}-${mb}`);
     });
-  }, [data]);
+  }, [data, yearFilter]);
 
   const filtered = useMemo(() => {
     return data.filter((d) => {
@@ -233,16 +253,17 @@ export function ApartmentBuildingsPage() {
         const hay = `${d.building_address ?? ''} ${d.management_org_info ?? ''} ${d.department ?? ''} ${d.notes ?? ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
+      const vmk = String(d.vmk_date ?? '');
+      if (yearFilter && !vmk.startsWith(yearFilter)) return false;
       const my = monthYearFilter.trim();
       if (my) {
         const [month, year] = my.split('.').map((s) => s.trim());
         const isoPrefix = month && year ? `${year}-${month.padStart(2, '0')}` : my;
-        const vmk = String(d.vmk_date ?? '');
         if (!vmk.startsWith(isoPrefix) && !vmk.includes(my)) return false;
       }
       return true;
     });
-  }, [data, deptFilter, onlyAnomalies, q, monthYearFilter]);
+  }, [data, deptFilter, onlyAnomalies, q, yearFilter, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -405,6 +426,17 @@ export function ApartmentBuildingsPage() {
             </button>
           )}
         </div>
+        <select
+          value={yearFilter}
+          onChange={(e) => updateYear(e.target.value)}
+          className="input-field select-field w-36"
+          title="Фильтр по году ВМК"
+        >
+          <option value="">Все годы</option>
+          {yearOptions.map(([value, count]) => (
+            <option key={value} value={value}>{value} ({count})</option>
+          ))}
+        </select>
         <select
           value={monthYearFilter}
           onChange={(e) => updateMonth(e.target.value)}

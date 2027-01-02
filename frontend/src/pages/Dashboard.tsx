@@ -20,6 +20,7 @@ import {
   CalendarDays,
   Flame,
   Sparkles,
+  BarChart3,
 } from 'lucide-react';
 import {
   canEditData,
@@ -68,6 +69,7 @@ const QUICK_LINKS = [
   { title: 'Многоэтажки', desc: 'Дома, нарушения, предписания', icon: Landmark, href: '/apartment-buildings', tone: 'from-sky-500 to-cyan-500', soft: 'bg-sky-500/10 text-sky-600 dark:text-sky-300' },
   { title: 'Пожары', desc: 'Картотека и материальный ущерб', icon: ShieldAlert, href: '/fires', tone: 'from-rose-500 to-red-600', soft: 'bg-rose-500/10 text-rose-600 dark:text-rose-300' },
   { title: 'Возгорания', desc: 'Картотека возгораний', icon: AlertTriangle, href: '/ignitions', tone: 'from-amber-500 to-orange-500', soft: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
+  { title: 'Статистика пожаров', desc: 'Своды по годам, причинам, объектам', icon: BarChart3, href: '/fire-stats', tone: 'from-violet-500 to-fuchsia-600', soft: 'bg-violet-500/10 text-violet-600 dark:text-violet-300' },
 ];
 
 const QUICK_ADD = [
