@@ -224,17 +224,17 @@ export function Dashboard() {
 
       {/* Registry stats */}
       <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 stagger">
-        <StatCard title="Юр. лица и ИП" value={stats.juridical} subtitle="Реестр организаций" icon={Building2} color="blue" />
-        <StatCard title="Многоэтажки" value={stats.apartment} subtitle="Многоквартирные дома" icon={Landmark} color="green" />
-        <StatCard title="Пожары" value={stats.fires} subtitle="Картотека пожаров" icon={ShieldAlert} color="red" />
-        <StatCard title="Возгорания" value={stats.ignitions} subtitle="Картотека возгораний" icon={AlertTriangle} color="yellow" />
+        <StatCard title="Юр. лица и ИП" value={stats.juridical} subtitle="Реестр организаций и проверок" icon={Building2} color="blue" to="/juridical-persons" />
+        <StatCard title="Многоэтажки" value={stats.apartment} subtitle="Многоквартирные дома" icon={Landmark} color="green" to="/apartment-buildings" />
+        <StatCard title="Пожары" value={stats.fires} subtitle="Картотека пожаров" icon={ShieldAlert} color="red" to="/fires" />
+        <StatCard title="Возгорания" value={stats.ignitions} subtitle="Картотека возгораний" icon={AlertTriangle} color="yellow" to="/ignitions" />
       </section>
 
       {/* Deadlines + quick links */}
       <section className="grid gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
           <Link
-            to="/juridical-persons"
+            to={`/juridical-persons?${deptFilter === 'Все' ? '' : `dept=${encodeURIComponent(deptFilter)}&`}overdue=1`}
             className="group relative overflow-hidden rounded-2xl border border-rose-200/70 dark:border-rose-500/20 bg-gradient-to-br from-rose-50 via-white to-white dark:from-rose-500/10 dark:via-ink-900 dark:to-ink-900 p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift"
           >
             <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-rose-500/20 blur-2xl" />
@@ -251,7 +251,7 @@ export function Dashboard() {
           </Link>
 
           <Link
-            to="/juridical-persons"
+            to={`/juridical-persons${deptFilter === 'Все' ? '' : `?dept=${encodeURIComponent(deptFilter)}`}`}
             className="group relative overflow-hidden rounded-2xl border border-amber-200/70 dark:border-amber-500/20 bg-gradient-to-br from-amber-50 via-white to-white dark:from-amber-500/10 dark:via-ink-900 dark:to-ink-900 p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift"
           >
             <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-amber-500/20 blur-2xl" />

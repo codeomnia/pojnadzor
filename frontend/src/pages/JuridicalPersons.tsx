@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
 import { textOrNull } from '@/components/RowDetail';
-import { useDepartmentFilter, useStatusFilterParam } from '@/hooks/useFilterParams';
+import { useDepartmentFilter, useFlagParam, useStatusFilterParam } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import {
   getRowStatusClass,
   getRecordStatusCode,
 } from '@/lib/statuses';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter } from 'lucide-react';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -37,6 +37,7 @@ export function JuridicalPersonsPage() {
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useFlagParam('overdue');
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -44,7 +45,7 @@ export function JuridicalPersonsPage() {
 
   useEffect(() => {
     loadData();
-  }, [deptFilter, onlyAnomalies]);
+  }, [deptFilter, onlyAnomalies, overdueOnly]);
 
   async function loadData() {
     setLoading(true);
@@ -65,6 +66,9 @@ export function JuridicalPersonsPage() {
             query = query.not('department', 'in', pgrestInList(excludeDepartments));
           }
           if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
+          if (overdueOnly) {
+            query = query.lt('prescription_deadline', new Date().toISOString().split('T')[0]);
+          }
           return query;
         },
         { department: deptFilter === 'Все' ? null : deptFilter }
@@ -174,6 +178,13 @@ export function JuridicalPersonsPage() {
           title="Показать только записи с аномалиями данных (status_code, II-перевод/II-дата без I)"
         >
           <Filter className="h-4 w-4" /> Требует проверки данных
+        </Button>
+        <Button
+          variant={overdueOnly ? 'default' : 'secondary'}
+          onClick={() => setOverdueOnly(!overdueOnly)}
+          title="Только записи с истёкшим сроком предписания (акты — просрочено)"
+        >
+          <Clock className="h-4 w-4" /> Просроченные акты
         </Button>
         {canEdit && (
           <Button onClick={() => navigate('/juridical-persons/new')} variant="default">

@@ -20,6 +20,7 @@ import {
   Flame,
   ClipboardCheck,
   ArrowUpRight,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
@@ -254,6 +255,15 @@ export function TopNav() {
         </div>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <Link
+            to="/search"
+            title="Поиск по всем реестрам"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-ink-200/80 dark:border-ink-700/80 bg-white/70 dark:bg-ink-900/70 px-2.5 text-ink-600 dark:text-ink-300 hover:text-brand-600 dark:hover:text-amber-300 hover:shadow-soft transition-all"
+          >
+            <Search className="h-[18px] w-[18px]" />
+            <span className="hidden text-[13px] font-medium lg:inline">Поиск</span>
+          </Link>
+
           {canViewManagerDashboard(profile?.role as UserRole) && (
             <Link
               to="/manager-dashboard"
@@ -598,12 +608,15 @@ export function StatCard({
   subtitle,
   icon: Icon,
   color = 'blue',
+  to,
 }: {
   title: string;
   value: string | number;
   subtitle?: string;
   icon?: React.ElementType;
   color?: 'blue' | 'red' | 'green' | 'yellow' | 'gray';
+  /** Если задано — карточка становится ссылкой на раздел/отфильтрованный реестр. */
+  to?: string;
 }) {
   const toneMap: Record<string, string> = {
     blue: 'from-blue-500 to-indigo-500 shadow-blue-500/30',
@@ -620,8 +633,10 @@ export function StatCard({
     gray: 'bg-slate-500',
   };
   const display = typeof value === 'number' ? value.toLocaleString('ru-RU') : value;
-  return (
-    <div className="group relative overflow-hidden rounded-2xl border border-ink-200/80 dark:border-ink-800/80 bg-white/90 dark:bg-ink-900/70 p-4 sm:p-5 shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift">
+  const baseClass =
+    'group relative overflow-hidden rounded-2xl border border-ink-200/80 dark:border-ink-800/80 bg-white/90 dark:bg-ink-900/70 p-4 sm:p-5 shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift';
+  const inner = (
+    <>
       <div className={`pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full ${glowMap[color]} opacity-[0.12] blur-2xl transition-opacity duration-300 group-hover:opacity-25`} />
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -637,8 +652,19 @@ export function StatCard({
           </div>
         )}
       </div>
-    </div>
+    </>
   );
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className={`${baseClass} hover:border-brand-200 dark:hover:border-brand-500/40`}
+      >
+        {inner}
+      </Link>
+    );
+  }
+  return <div className={baseClass}>{inner}</div>;
 }
 
 export function DepartmentFilter({

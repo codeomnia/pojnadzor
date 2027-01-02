@@ -72,6 +72,29 @@ export function useDepartmentFilter(): [Department | 'Все', (v: Department | 
   return [value, setValue];
 }
 
+/** Булев флаг в URL (`?name=1`) — например, «только просроченные акты». */
+export function useFlagParam(name: string): [boolean, (v: boolean) => void] {
+  const [params, setParams] = useSearchParams();
+  const value = params.get(name) === '1';
+
+  const setValue = useCallback(
+    (v: boolean) => {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (v) next.set(name, '1');
+          else next.delete(name);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [name, setParams]
+  );
+
+  return [value, setValue];
+}
+
 const VALID_STATUS: StatusFilterValue[] = [
   'all',
   ...STATUS_OPTIONS.map((o) => o.code),

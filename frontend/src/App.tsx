@@ -13,6 +13,7 @@ import FireCard from '@/pages/FireCard';
 import { IgnitionsPage } from '@/pages/Ignitions';
 import IgnitionCard from '@/pages/IgnitionCard';
 import ManagerDashboardPage from '@/pages/ManagerDashboard';
+import GlobalSearchPage from '@/pages/GlobalSearch';
 import TelegramSettingsPage from '@/pages/TelegramSettings';
 import UserManagementPage from '@/pages/UserManagement';
 import { TopNav, BottomNav } from '@/components/layout';
@@ -52,6 +53,7 @@ const router = createBrowserRouter([
           { path: 'ignitions/new', element: <IgnitionCard /> },
           { path: 'ignitions/:id', element: <IgnitionCard /> },
           { path: 'inspections', element: <Navigate to="/juridical-persons" replace /> },
+          { path: 'search', element: <GlobalSearchPage /> },
           {
             path: 'manager-dashboard',
             element: (
