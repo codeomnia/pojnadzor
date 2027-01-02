@@ -12,7 +12,6 @@ import { FiresPage } from '@/pages/Fires';
 import FireCard from '@/pages/FireCard';
 import { IgnitionsPage } from '@/pages/Ignitions';
 import IgnitionCard from '@/pages/IgnitionCard';
-import InspectionsPage from '@/pages/Inspections';
 import ManagerDashboardPage from '@/pages/ManagerDashboard';
 import TelegramSettingsPage from '@/pages/TelegramSettings';
 import UserManagementPage from '@/pages/UserManagement';
@@ -51,7 +50,7 @@ const router = createBrowserRouter([
           { path: 'ignitions', element: <IgnitionsPage /> },
           { path: 'ignitions/new', element: <IgnitionCard /> },
           { path: 'ignitions/:id', element: <IgnitionCard /> },
-          { path: 'inspections', element: <InspectionsPage /> },
+          { path: 'inspections', element: <Navigate to="/juridical-persons" replace /> },
           {
             path: 'manager-dashboard',
             element: (

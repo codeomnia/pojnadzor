@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   Clock,
   CheckCircle2,
-  FileText,
   Plus,
   ArrowUpRight,
   ShieldCheck,
@@ -66,7 +65,6 @@ const QUICK_LINKS = [
   { title: 'Многоэтажки', desc: 'Дома, нарушения, предписания', icon: Landmark, href: '/apartment-buildings', tone: 'from-sky-500 to-cyan-500', soft: 'bg-sky-500/10 text-sky-600 dark:text-sky-300' },
   { title: 'Пожары', desc: 'Картотека и материальный ущерб', icon: ShieldAlert, href: '/fires', tone: 'from-rose-500 to-red-600', soft: 'bg-rose-500/10 text-rose-600 dark:text-rose-300' },
   { title: 'Возгорания', desc: 'Картотека возгораний', icon: AlertTriangle, href: '/ignitions', tone: 'from-amber-500 to-orange-500', soft: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
-  { title: 'Контроль проверок', desc: 'Сроки проверок и актов', icon: FileText, href: '/inspections', tone: 'from-violet-500 to-fuchsia-500', soft: 'bg-violet-500/10 text-violet-600 dark:text-violet-300' },
 ];
 
 const QUICK_ADD = [
@@ -236,7 +234,7 @@ export function Dashboard() {
       <section className="grid gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
           <Link
-            to="/inspections"
+            to="/juridical-persons"
             className="group relative overflow-hidden rounded-2xl border border-rose-200/70 dark:border-rose-500/20 bg-gradient-to-br from-rose-50 via-white to-white dark:from-rose-500/10 dark:via-ink-900 dark:to-ink-900 p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift"
           >
             <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-rose-500/20 blur-2xl" />
@@ -253,7 +251,7 @@ export function Dashboard() {
           </Link>
 
           <Link
-            to="/inspections"
+            to="/juridical-persons"
             className="group relative overflow-hidden rounded-2xl border border-amber-200/70 dark:border-amber-500/20 bg-gradient-to-br from-amber-50 via-white to-white dark:from-amber-500/10 dark:via-ink-900 dark:to-ink-900 p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift"
           >
             <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-amber-500/20 blur-2xl" />
@@ -276,7 +274,7 @@ export function Dashboard() {
               <h2 className="font-display text-base font-extrabold tracking-tight text-ink-900 dark:text-white">Реестры</h2>
               <p className="text-xs text-ink-500 dark:text-ink-400">Быстрый переход к разделам</p>
             </div>
-            <Link to="/inspections" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 dark:text-rose-300 hover:underline">
+            <Link to="/juridical-persons" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 dark:text-rose-300 hover:underline">
               Все проверки <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>

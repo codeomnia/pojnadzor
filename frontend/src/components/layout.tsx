@@ -42,7 +42,6 @@ const PRIMARY_NAV = [
   { name: 'Многоэтажки', href: '/apartment-buildings', icon: Landmark },
   { name: 'Пожары', href: '/fires', icon: ShieldAlert },
   { name: 'Возгорания', href: '/ignitions', icon: AlertTriangle },
-  { name: 'Проверки', href: '/inspections', icon: ClipboardCheck },
 ];
 
 const REGISTRY_LINKS = [
@@ -474,13 +473,13 @@ export function BottomNav() {
               )}
             </div>
             <Link
-              to="/inspections"
+              to="/juridical-persons"
               className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${
-                isActive('/inspections') ? 'text-brand-600 dark:text-rose-400' : 'text-ink-400 dark:text-ink-500'
+                isActive('/juridical-persons') ? 'text-brand-600 dark:text-rose-400' : 'text-ink-400 dark:text-ink-500'
               }`}
             >
               <ClipboardCheck className="h-[21px] w-[21px]" />
-              Контроль
+              Проверки
             </Link>
             <button
               type="button"
@@ -517,20 +516,6 @@ export function BottomNav() {
               <ArrowUpRight className="h-4 w-4 text-ink-400" />
             </Link>
           ))}
-          <Link
-            to="/inspections"
-            onClick={close}
-            className="flex items-center gap-3 rounded-2xl border border-ink-200/70 dark:border-ink-800/70 bg-white dark:bg-ink-900/60 p-3 active:scale-[0.99] transition-transform"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md">
-              <ClipboardCheck className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-ink-900 dark:text-white">Контроль проверок</span>
-              <span className="block truncate text-xs text-ink-500 dark:text-ink-400">Сроки проверок и актов по Закону ПМР</span>
-            </span>
-            <ArrowUpRight className="h-4 w-4 text-ink-400" />
-          </Link>
         </div>
       </Sheet>
 
