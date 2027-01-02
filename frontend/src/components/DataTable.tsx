@@ -67,6 +67,8 @@ interface DataTableProps<T extends DataRow> {
   syncUrlSearch?: boolean;
   /** Минимальная ширина таблицы в px: включает горизонтальную прокрутку широких реестров. */
   tableMinWidth?: number;
+  /** Скрыть встроенный поиск (если поиск вынесен на уровень страницы). */
+  hideSearch?: boolean;
 }
 
 const TITLE_KEYS = ['name', 'building_address', 'address', 'settlement', 'fire_card_number', 'object_name'];
@@ -163,6 +165,7 @@ export function DataTable<T extends DataRow>({
   detailFields,
   syncUrlSearch = false,
   tableMinWidth,
+  hideSearch = false,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -395,25 +398,27 @@ export function DataTable<T extends DataRow>({
             </button>
           </div>
         )}
-        <div className="relative flex-1 sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-          <input
-            value={search}
-            onChange={(e) => updateSearch(e.target.value)}
-            placeholder="Поиск по таблице…"
-            className="input-field !py-2 pl-9 pr-8 text-[13px]"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => updateSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200"
-              aria-label="Очистить поиск"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        {!hideSearch && (
+          <div className="relative flex-1 sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input
+              value={search}
+              onChange={(e) => updateSearch(e.target.value)}
+              placeholder="Поиск по таблице…"
+              className="input-field !py-2 pl-9 pr-8 text-[13px]"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => updateSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200"
+                aria-label="Очистить поиск"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
         {showExport && (
           <ExportButton
             data={sorted}

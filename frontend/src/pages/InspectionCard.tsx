@@ -420,8 +420,12 @@ export default function InspectionCard() {
                 name="control_case_number"
                 value={caseNumber}
                 onChange={(e) => handleCaseNumberChange(e.target.value)}
+                placeholder="например: 81 (или 6/81)"
                 className="input-field"
               />
+              <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                Если ввести формат «зона/номер» (например 6/81), зона подставится автоматически.
+              </p>
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
@@ -433,6 +437,7 @@ export default function InspectionCard() {
                 name="control_case_zone"
                 value={caseZone}
                 onChange={(e) => setCaseZone(e.target.value.replace(/\D/g, ''))}
+                placeholder="например: 6"
                 className="input-field"
               />
             </div>

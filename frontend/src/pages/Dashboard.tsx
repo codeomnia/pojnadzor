@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { LogoMark } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
+import { isEnhancedStageActive } from '@/lib/deadlines';
+import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { useDepartmentFilter } from '@/hooks/useFilterParams';
 import {
   Building2,
@@ -33,6 +35,7 @@ interface DashboardStats {
   ignitions: number;
   overdueActs: number;
   warningActs: number;
+  enhancedActive: number;
 }
 
 function useCountUp(target: number, duration = 700) {
@@ -92,6 +95,7 @@ export function Dashboard() {
     ignitions: 0,
     overdueActs: 0,
     warningActs: 0,
+    enhancedActive: 0,
   });
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useDepartmentFilter();
@@ -139,6 +143,27 @@ export function Dashboard() {
         ),
       ]);
 
+      // Активный усиленный режим (юрлица) — считаем по тем же правилам, что и в реестрах.
+      let enhancedActive = 0;
+      try {
+        const enhancedRows = await fetchAllByDepartment<any>(
+          ({ department, onlyNullDepartment, excludeDepartments }) => {
+            let q = supabase
+              .from('juridical_persons')
+              .select('id,status_code,status_raw,prescription_deadline,unscheduled_prescription_check,enhanced_regime_1_until,enhanced_regime_2_until,enhanced_inspection_1_date,enhanced_inspection_2_date,intensified_control_until,intensified_control_check')
+              .or('enhanced_regime_1_until.not.is.null,enhanced_regime_2_until.not.is.null,intensified_control_until.not.is.null');
+            if (department) q = q.eq('department', department);
+            if (onlyNullDepartment) q = q.is('department', null);
+            if (excludeDepartments) q = q.not('department', 'in', pgrestInList(excludeDepartments));
+            return q;
+          },
+          { department: filter || null }
+        );
+        enhancedActive = enhancedRows.filter((r) => isEnhancedStageActive(r)).length;
+      } catch (e) {
+        console.error('Ошибка подсчёта усиленного режима:', e);
+      }
+
       setStats({
         juridical: jRes.count ?? 0,
         apartment: aRes.count ?? 0,
@@ -146,6 +171,7 @@ export function Dashboard() {
         ignitions: iRes.count ?? 0,
         overdueActs: overdueRes.count ?? 0,
         warningActs: warningRes.count ?? 0,
+        enhancedActive,
       });
     } catch (err) {
       console.error('Ошибка загрузки статистики:', err);
@@ -156,6 +182,7 @@ export function Dashboard() {
 
   const overdueAnim = useCountUp(stats.overdueActs);
   const warningAnim = useCountUp(stats.warningActs);
+  const enhancedAnim = useCountUp(stats.enhancedActive);
 
   const todayLabel = new Date().toLocaleDateString('ru-RU', {
     weekday: 'long',
@@ -268,6 +295,23 @@ export function Dashboard() {
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/30 transition-transform duration-300 group-hover:scale-110">
                 <CheckCircle2 className="h-5 w-5" />
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            to={`/juridical-persons${deptFilter === 'Все' ? '' : `?dept=${encodeURIComponent(deptFilter)}`}`}
+            className="group relative overflow-hidden rounded-2xl border border-violet-200/70 dark:border-violet-500/20 bg-gradient-to-br from-violet-50 via-white to-white dark:from-violet-500/10 dark:via-ink-900 dark:to-ink-900 p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift sm:col-span-2 lg:col-span-1"
+          >
+            <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-violet-500/20 blur-2xl" />
+            <div className="relative flex items-start justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-violet-600 dark:text-violet-300">Усиленный контроль</p>
+                <p className="mt-1.5 font-display text-4xl font-extrabold tracking-tight text-ink-900 dark:text-white">{enhancedAnim}</p>
+                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Активные незакрытые этапы (юр. лица)</p>
+              </div>
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-lg shadow-violet-500/30 transition-transform duration-300 group-hover:scale-110">
+                <ShieldCheck className="h-5 w-5" />
               </span>
             </div>
           </Link>

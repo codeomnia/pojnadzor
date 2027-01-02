@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
+import { getPageCache, setPageCache } from '@/lib/pageCache';
 import { DataTable } from '@/components/DataTable';
 import { textOrNull } from '@/components/RowDetail';
 import { useDepartmentFilter, useFlagParam, useStatusFilterParam } from '@/hooks/useFilterParams';
@@ -18,7 +19,7 @@ import {
   getRowStatusClass,
   getRecordStatusCode,
 } from '@/lib/statuses';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock, Search, Columns3, Rows3 } from 'lucide-react';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock, Search, Columns3, Rows3, X } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -105,9 +106,27 @@ export function JuridicalPersonsPage() {
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [overdueOnly, setOverdueOnly] = useFlagParam('overdue');
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
-  const [addressFilter, setAddressFilter] = useState('');
-  const [monthYearFilter, setMonthYearFilter] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');
+  const [monthYearFilter, setMonthYearFilter] = useState(() => searchParams.get('month') ?? '');
   const [tableView, setTableView] = useState<'compact' | 'full'>('compact');
+
+  const updateQ = (v: string) => {
+    setQ(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v.trim()) next.set('q', v); else next.delete('q');
+      return next;
+    }, { replace: true });
+  };
+  const updateMonth = (v: string) => {
+    setMonthYearFilter(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v) next.set('month', v); else next.delete('month');
+      return next;
+    }, { replace: true });
+  };
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -117,7 +136,14 @@ export function JuridicalPersonsPage() {
   }, [deptFilter, onlyAnomalies, overdueOnly]);
 
   async function loadData() {
-    setLoading(true);
+    const cacheKey = `jp:${deptFilter}:${onlyAnomalies ? 1 : 0}:${overdueOnly ? 1 : 0}`;
+    const cached = getPageCache<any[]>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       // Параллельная загрузка по подразделениям (fetchAllByDepartment):
       // мелкие смещения вместо глубокой OFFSET-пагинации, ~1.5 с вместо 8–9 с.
@@ -147,9 +173,10 @@ export function JuridicalPersonsPage() {
         { department: deptFilter === 'Все' ? null : deptFilter }
       );
       setData(rows);
+      setPageCache(cacheKey, rows);
     } catch (error) {
       console.error(error);
-      setData([]);
+      if (!cached) setData([]);
     }
     setLoading(false);
   }
@@ -205,11 +232,11 @@ export function JuridicalPersonsPage() {
 
   const filtered = useMemo(() => {
     let rows = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
-    const addr = addressFilter.trim().toLowerCase();
-    if (addr) {
+    const query = q.trim().toLowerCase();
+    if (query) {
       rows = rows.filter((d) => {
-        const hay = `${d.factual_address ?? ''} ${d.object_name ?? ''} ${d.name ?? ''}`.toLowerCase();
-        return hay.includes(addr);
+        const hay = `${d.name ?? ''} ${d.object_name ?? ''} ${d.factual_address ?? ''} ${d.control_case_number ?? ''} ${d.control_case_raw ?? ''} ${d.department ?? ''} ${d.notes ?? ''}`.toLowerCase();
+        return hay.includes(query);
       });
     }
     const my = monthYearFilter.trim();
@@ -224,7 +251,7 @@ export function JuridicalPersonsPage() {
       });
     }
     return rows;
-  }, [data, deptFilter, addressFilter, monthYearFilter]);
+  }, [data, deptFilter, q, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -399,15 +426,20 @@ export function JuridicalPersonsPage() {
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
-            value={addressFilter}
-            onChange={(e) => setAddressFilter(e.target.value)}
-            placeholder="Поиск по адресу…"
-            className="input-field !py-2 pl-9 pr-3 text-[13px] w-56"
+            value={q}
+            onChange={(e) => updateQ(e.target.value)}
+            placeholder="Поиск: адрес, объект, название, КНД…"
+            className="input-field !py-2 pl-9 pr-8 text-[13px] w-64"
           />
+          {q && (
+            <button type="button" onClick={() => updateQ('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200" aria-label="Очистить поиск">
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
         <select
           value={monthYearFilter}
-          onChange={(e) => setMonthYearFilter(e.target.value)}
+          onChange={(e) => updateMonth(e.target.value)}
           className="input-field select-field w-48"
           title="Фильтр по месяцу/году плановой проверки"
         >
@@ -514,7 +546,7 @@ export function JuridicalPersonsPage() {
           groups={STATUS_GROUPS as any}
           defaultView="groups"
           tableMinWidth={tableView === 'full' ? 1760 : undefined}
-          syncUrlSearch
+          hideSearch
           detailFields={(row) => [
             { label: 'Наименование / ФИО ИП', value: textOrNull(row.name), full: true },
             { label: 'Объект / фактический адрес', value: textOrNull([row.object_name, row.factual_address].filter(Boolean).join(' · ') || null), full: true },

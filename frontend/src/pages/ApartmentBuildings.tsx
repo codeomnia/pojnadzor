@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
+import { getPageCache, setPageCache } from '@/lib/pageCache';
 import { DataTable } from '@/components/DataTable';
 import { textOrNull } from '@/components/RowDetail';
 import { useDepartmentFilter, useStatusFilterParam } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
-import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck, Search, Columns3, Rows3 } from 'lucide-react';
+import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck, Search, Columns3, Rows3, X } from 'lucide-react';
 import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -98,9 +99,27 @@ export function ApartmentBuildingsPage() {
   const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
-  const [addressFilter, setAddressFilter] = useState('');
-  const [monthYearFilter, setMonthYearFilter] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');
+  const [monthYearFilter, setMonthYearFilter] = useState(() => searchParams.get('month') ?? '');
   const [tableView, setTableView] = useState<'compact' | 'full'>('compact');
+
+  const updateQ = (v: string) => {
+    setQ(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v.trim()) next.set('q', v); else next.delete('q');
+      return next;
+    }, { replace: true });
+  };
+  const updateMonth = (v: string) => {
+    setMonthYearFilter(v);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v) next.set('month', v); else next.delete('month');
+      return next;
+    }, { replace: true });
+  };
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -110,7 +129,14 @@ export function ApartmentBuildingsPage() {
   }, [deptFilter, onlyAnomalies]);
 
   async function loadData() {
-    setLoading(true);
+    const cacheKey = `mb:${deptFilter}:${onlyAnomalies ? 1 : 0}`;
+    const cached = getPageCache<any[]>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     let rows: any[] = [];
     try {
       try {
@@ -155,9 +181,10 @@ export function ApartmentBuildingsPage() {
         rows = legacyRows.map(normalizeLegacyMultistory);
       }
       setData(rows);
+      setPageCache(cacheKey, rows);
     } catch (error) {
       console.error(error);
-      setData([]);
+      if (!cached) setData([]);
     } finally {
       setLoading(false);
     }
@@ -201,10 +228,10 @@ export function ApartmentBuildingsPage() {
     return data.filter((d) => {
       if (deptFilter !== 'Все' && d.department !== deptFilter) return false;
       if (onlyAnomalies && d.has_data_anomaly !== true) return false;
-      const addr = addressFilter.trim().toLowerCase();
-      if (addr) {
-        const hay = `${d.building_address ?? ''} ${d.management_org_info ?? ''}`.toLowerCase();
-        if (!hay.includes(addr)) return false;
+      const query = q.trim().toLowerCase();
+      if (query) {
+        const hay = `${d.building_address ?? ''} ${d.management_org_info ?? ''} ${d.department ?? ''} ${d.notes ?? ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
       }
       const my = monthYearFilter.trim();
       if (my) {
@@ -215,7 +242,7 @@ export function ApartmentBuildingsPage() {
       }
       return true;
     });
-  }, [data, deptFilter, onlyAnomalies, addressFilter, monthYearFilter]);
+  }, [data, deptFilter, onlyAnomalies, q, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -367,15 +394,20 @@ export function ApartmentBuildingsPage() {
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
-            value={addressFilter}
-            onChange={(e) => setAddressFilter(e.target.value)}
-            placeholder="Поиск по адресу…"
-            className="input-field !py-2 pl-9 pr-3 text-[13px] w-56"
+            value={q}
+            onChange={(e) => updateQ(e.target.value)}
+            placeholder="Поиск: адрес, дом, организация…"
+            className="input-field !py-2 pl-9 pr-8 text-[13px] w-64"
           />
+          {q && (
+            <button type="button" onClick={() => updateQ('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200" aria-label="Очистить поиск">
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
         <select
           value={monthYearFilter}
-          onChange={(e) => setMonthYearFilter(e.target.value)}
+          onChange={(e) => updateMonth(e.target.value)}
           className="input-field select-field w-48"
           title="Фильтр по месяцу/году ВМК"
         >
@@ -471,7 +503,7 @@ export function ApartmentBuildingsPage() {
           groups={STATUS_GROUPS as any}
           defaultView="groups"
           tableMinWidth={tableView === 'full' ? 1720 : undefined}
-          syncUrlSearch
+          hideSearch
           detailFields={(row) => [
             { label: 'Адрес жилого дома', value: textOrNull(row.building_address), full: true },
             { label: 'Наименование, юр. адрес (управляющая организация)', value: textOrNull(row.management_org_info), full: true },
