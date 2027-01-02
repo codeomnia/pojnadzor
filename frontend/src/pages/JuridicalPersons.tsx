@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAll';
@@ -6,10 +6,16 @@ import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
+import { StatusCell } from '@/components/StatusCell';
+import { StatusFilterChips, type StatusFilterValue, type StatusCounts } from '@/components/StatusFilterChips';
 import { canEditData, type Department, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
-import { StatusBadge } from '@/components/StatusBadge';
-import { getRowStatusClass, getRecordStatusCode } from '@/lib/statuses';
+import { normalizeStatusCode } from '@/lib/deadlines';
+import {
+  STATUS_GROUPS,
+  getRowStatusClass,
+  getRecordStatusCode,
+} from '@/lib/statuses';
 import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
@@ -24,36 +30,12 @@ function AnomalyBadge({ row }: { row: any }) {
   );
 }
 
-const COLUMNS = [
-  { key: 'row_index', label: '№ п/п' },
-  { key: 'name', label: 'Наименование, адрес / ФИО ИП' },
-  { key: 'object_name', label: 'Объект / адрес деятельности' },
-  { key: 'planned_month_year', label: 'План (месяц, год)' },
-  { key: 'control_case_raw', label: '№ контрольно-наблюд. дела' },
-  { key: 'control_case_zone', label: 'Зона' },
-  { key: 'plan_event_date', label: 'Плановая проверка (дата)' },
-  { key: 'prescription_deadline', label: 'Срок предписания' },
-  { key: 'violations_found', label: 'Наруш. выявлено' },
-  { key: 'violations_fixed', label: 'Наруш. устранено' },
-  {
-    key: 'status',
-    label: 'Статус',
-    render: (_val: any, row: any) => <StatusBadge row={row} />,
-  },
-  {
-    key: 'has_data_anomaly',
-    label: 'Данные',
-    render: (_val: any, row: any) => <AnomalyBadge row={row} />,
-    exportValue: (row: any) =>
-      row.has_data_anomaly ? `Проверить: ${row.anomaly_note || 'данные требуют проверки'}` : '—',
-  },
-];
-
 export function JuridicalPersonsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useState<Department | 'Все'>('Все');
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('all');
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -65,8 +47,8 @@ export function JuridicalPersonsPage() {
   async function loadData() {
     setLoading(true);
     try {
-      // count: 'estimated' — статистика загружается в 10–100× быстрее,
-      // пагинация работает корректно (totalPages может быть приблизительным)
+      // Пагинация внутри fetchAllRows; count не запрашиваем — это убирает
+      // самый тяжёлый count-запрос под RLS и ускоряет загрузку реестра.
       const rows = await fetchAllRows<any>(() => {
         let query = supabase
           .from('juridical_persons')
@@ -86,9 +68,81 @@ export function JuridicalPersonsPage() {
     setLoading(false);
   }
 
+  // Смена статуса прямо в таблице: оптимистичное обновление + сохранение в БД.
+  const handleStatusChange = useCallback(async (row: any, value: string) => {
+    const code = normalizeStatusCode(null, value);
+    setData((prev) =>
+      prev.map((r) =>
+        r.id === row.id
+          ? { ...r, status: value, status_raw: value, status_code: code }
+          : r
+      )
+    );
+    const { error } = await supabase
+      .from('juridical_persons')
+      .update({ status: value, status_raw: value, status_code: null })
+      .eq('id', row.id);
+    if (error) {
+      // Откатываем строку к исходному состоянию.
+      setData((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+      throw error;
+    }
+  }, []);
+
   const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
-  const partialCount = filtered.filter((d) => getRecordStatusCode(d) === 'partially_resolved').length;
+
+  const statusCounts = useMemo<StatusCounts>(() => {
+    const counts: StatusCounts = {
+      all: filtered.length,
+      resolved: 0,
+      in_progress: 0,
+      partially_resolved: 0,
+      unknown: 0,
+    };
+    for (const d of filtered) counts[getRecordStatusCode(d)] += 1;
+    return counts;
+  }, [filtered]);
+
+  const visibleRows = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? filtered
+        : filtered.filter((d) => getRecordStatusCode(d) === statusFilter),
+    [filtered, statusFilter]
+  );
+
+  const partialCount = statusCounts.partially_resolved;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
+
+  const columns = useMemo(
+    () => [
+      { key: 'row_index', label: '№ п/п' },
+      { key: 'name', label: 'Наименование, адрес / ФИО ИП' },
+      { key: 'object_name', label: 'Объект / адрес деятельности' },
+      { key: 'planned_month_year', label: 'План (месяц, год)' },
+      { key: 'control_case_raw', label: '№ контрольно-наблюд. дела' },
+      { key: 'control_case_zone', label: 'Зона' },
+      { key: 'plan_event_date', label: 'Плановая проверка (дата)' },
+      { key: 'prescription_deadline', label: 'Срок предписания' },
+      { key: 'violations_found', label: 'Наруш. выявлено' },
+      { key: 'violations_fixed', label: 'Наруш. устранено' },
+      {
+        key: 'status',
+        label: 'Статус',
+        render: (_val: any, row: any) => (
+          <StatusCell row={row} canEdit={canEdit} onSave={handleStatusChange} />
+        ),
+      },
+      {
+        key: 'has_data_anomaly',
+        label: 'Данные',
+        render: (_val: any, row: any) => <AnomalyBadge row={row} />,
+        exportValue: (row: any) =>
+          row.has_data_anomaly ? `Проверить: ${row.anomaly_note || 'данные требуют проверки'}` : '—',
+      },
+    ],
+    [canEdit, handleStatusChange]
+  );
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -135,6 +189,10 @@ export function JuridicalPersonsPage() {
         />
       </div>
 
+      {!loading && (
+        <StatusFilterChips value={statusFilter} onChange={setStatusFilter} counts={statusCounts} />
+      )}
+
       {loading ? (
         <div className="card p-6">
           <div className="space-y-3">
@@ -146,12 +204,15 @@ export function JuridicalPersonsPage() {
       ) : (
         <DataTable
           title=""
-          columns={COLUMNS as any}
-          data={filtered}
+          columns={columns as any}
+          data={visibleRows}
           exportFilename="juridical_persons"
           showExport
           rowLink={(row) => `/juridical-persons/${row.id}`}
           rowClassName={getRowStatusClass}
+          groupBy={getRecordStatusCode}
+          groups={STATUS_GROUPS as any}
+          defaultView="groups"
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}

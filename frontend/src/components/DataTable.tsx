@@ -10,7 +10,10 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Inbox,
+  List,
+  Layers,
 } from 'lucide-react';
 
 export interface DataRow {
@@ -27,6 +30,13 @@ interface Column<T> {
   width?: number;
 }
 
+export interface DataGroup {
+  key: string;
+  label: string;
+  /** Полностью литеральный класс точки-индикатора группы. */
+  dotClass?: string;
+}
+
 interface DataTableProps<T extends DataRow> {
   title?: string;
   columns: Column<T>[];
@@ -38,6 +48,12 @@ interface DataTableProps<T extends DataRow> {
   titleKey?: string;
   /** Дополнительный класс строки таблицы (например, цвет статуса). */
   rowClassName?: (row: T) => string | undefined;
+  /** Включает режим группировки строк (сворачиваемые секции). */
+  groupBy?: (row: T) => string;
+  /** Порядок, подписи и индикаторы групп. */
+  groups?: DataGroup[];
+  /** Начальный вид: обычный список или группы. По умолчанию list (или выбор из localStorage). */
+  defaultView?: 'list' | 'groups';
 }
 
 const TITLE_KEYS = ['name', 'building_address', 'address', 'settlement', 'fire_card_number', 'object_name'];
@@ -115,6 +131,8 @@ function useResponsivePageSize() {
   return size;
 }
 
+const GROUP_PAGE_STEP = 50;
+
 export function DataTable<T extends DataRow>({
   title = '',
   columns,
@@ -125,6 +143,9 @@ export function DataTable<T extends DataRow>({
   showExport = true,
   titleKey,
   rowClassName,
+  groupBy,
+  groups,
+  defaultView = 'list',
 }: DataTableProps<T>) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -134,6 +155,30 @@ export function DataTable<T extends DataRow>({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const pageSize = useResponsivePageSize();
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const viewStorageKey = `pn-dt-view-${exportFilename || 'table'}`;
+  const [viewMode, setViewMode] = useState<'list' | 'groups'>(() => {
+    if (!groupBy) return 'list';
+    try {
+      const saved = localStorage.getItem(viewStorageKey);
+      if (saved === 'groups' || saved === 'list') return saved;
+    } catch {
+      /* localStorage недоступен */
+    }
+    return defaultView;
+  });
+  useEffect(() => {
+    if (!groupBy) return;
+    try {
+      localStorage.setItem(viewStorageKey, viewMode);
+    } catch {
+      /* ignore */
+    }
+  }, [viewMode, viewStorageKey, groupBy]);
+
+  // Состояние сворачиваемых групп и порогов «показать ещё».
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setPage(1);
@@ -166,6 +211,32 @@ export function DataTable<T extends DataRow>({
     });
     return arr;
   }, [filtered, sortKey, sortDir]);
+
+  const grouped = useMemo(() => {
+    if (!groupBy) return [];
+    const map = new Map<string, T[]>();
+    for (const row of sorted) {
+      const key = String(groupBy(row) ?? 'unknown');
+      const bucket = map.get(key);
+      if (bucket) bucket.push(row);
+      else map.set(key, [row]);
+    }
+    const result: { key: string; label: string; dotClass?: string; rows: T[] }[] = [];
+    const seen = new Set<string>();
+    for (const g of groups ?? []) {
+      const rows = map.get(g.key);
+      if (rows && rows.length > 0) {
+        result.push({ key: g.key, label: g.label, dotClass: g.dotClass, rows });
+        seen.add(g.key);
+      }
+    }
+    for (const [key, rows] of map.entries()) {
+      if (!seen.has(key)) {
+        result.push({ key, label: key === 'unknown' ? 'Без статуса' : key, rows });
+      }
+    }
+    return result;
+  }, [sorted, groupBy, groups]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -217,6 +288,16 @@ export function DataTable<T extends DataRow>({
     };
   }, [columns, rowLink]);
 
+  const colCount = columns.length + (rowLink ? 1 : 0);
+
+  // Первая группа по умолчанию раскрыта, остальные — свернуты (экономим DOM).
+  const isGroupOpen = (key: string, index: number) => collapsedGroups[key] ?? index === 0;
+  const toggleGroup = (key: string, index: number) =>
+    setCollapsedGroups((s) => ({ ...s, [key]: !(s[key] ?? index === 0) }));
+  const groupLimit = (key: string) => groupLimits[key] ?? GROUP_PAGE_STEP;
+  const showMoreGroup = (key: string) =>
+    setGroupLimits((s) => ({ ...s, [key]: (s[key] ?? GROUP_PAGE_STEP) + GROUP_PAGE_STEP }));
+
   const toolbar = (
     <div className="flex flex-col gap-3 border-b border-ink-200/70 dark:border-ink-800/70 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-3">
@@ -235,6 +316,36 @@ export function DataTable<T extends DataRow>({
         )}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {groupBy && (
+          <div className="inline-flex shrink-0 rounded-xl border border-ink-200 bg-ink-50 p-0.5 dark:border-ink-700 dark:bg-ink-800/60">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              title="Обычный список с постраничной навигацией"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-bold transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-900 dark:text-white'
+                  : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" /> Список
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('groups')}
+              aria-pressed={viewMode === 'groups'}
+              title="Сворачиваемые группы по статусу"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-bold transition-colors ${
+                viewMode === 'groups'
+                  ? 'bg-white text-ink-900 shadow-sm dark:bg-ink-900 dark:text-white'
+                  : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" /> Группы
+            </button>
+          </div>
+        )}
         <div className="relative flex-1 sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
@@ -321,6 +432,127 @@ export function DataTable<T extends DataRow>({
       </div>
     ) : null;
 
+  const renderDesktopRow = (row: T, i: number) => (
+    <tr
+      key={row.id ?? i}
+      onClick={() => rowLink && navigate(rowLink(row))}
+      className={`table-row-striped transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/[0.06] ${
+        rowLink ? 'cursor-pointer' : ''
+      } ${rowClassName?.(row) ?? ''}`}
+    >
+      {columns.map((col) => {
+        const raw = row[col.key];
+        const content = col.render ? col.render(raw, row) : isEmpty(raw) ? '—' : String(raw);
+        const isTitle = titleColumn && col.key === titleColumn.key;
+        return (
+          <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5">
+            {isTitle && row.department && !hasDeptColumn && (
+              <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
+                {row.department}
+              </span>
+            )}
+            {col.render ? (
+              <div className="break-words leading-snug">{content}</div>
+            ) : (
+              <div
+                className={`line-clamp-2 break-words leading-snug ${
+                  isEmpty(raw) ? 'text-ink-300 dark:text-ink-600' : ''
+                }`}
+                title={isEmpty(raw) ? undefined : String(raw)}
+              >
+                {content}
+              </div>
+            )}
+          </td>
+        );
+      })}
+      {rowLink && (
+        <td className="table-cell !px-2 text-center">
+          <Link
+            to={rowLink(row)}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-all hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-brand-500/10 dark:hover:text-rose-300"
+            aria-label="Открыть запись"
+          >
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </td>
+      )}
+    </tr>
+  );
+
+  const renderMobileCard = (row: T, i: number) => {
+    const rowKey = String(row.id ?? `${currentPage}-${i}`);
+    const visibleCols = columns.filter((c) => {
+      if (titleColumn && c.key === titleColumn.key) return false;
+      if (c.key === 'row_index') return false;
+      return true;
+    });
+    const showAll = expanded[rowKey];
+    const picked = showAll ? visibleCols : visibleCols.filter((c) => !isEmpty(row[c.key])).slice(0, 4);
+    const titleText = titleColumn ? row[titleColumn.key] : null;
+    return (
+      <div
+        key={rowKey}
+        onClick={() => rowLink && navigate(rowLink(row))}
+        className={`p-4 transition-colors active:bg-brand-50/50 dark:active:bg-brand-500/[0.06] ${
+          rowLink ? 'cursor-pointer' : ''
+        } ${rowClassName?.(row) ?? ''}`}
+      >
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-7 min-w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 px-1.5 text-[11px] font-bold text-white shadow-sm">
+            {row.row_index != null ? `№${row.row_index}` : i + 1}
+          </span>
+          <div className="min-w-0 flex-1">
+            {row.department && !hasDeptColumn && (
+              <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
+                {row.department}
+              </span>
+            )}
+            <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-ink-900 dark:text-white">
+              {titleColumn
+                ? titleColumn.render
+                  ? titleColumn.render(titleText, row)
+                  : isEmpty(titleText)
+                  ? 'Без названия'
+                  : String(titleText)
+                : `Запись № ${row.row_index ?? (currentPage - 1) * pageSize + i + 1}`}
+            </p>
+            {picked.length > 0 && (
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+                {picked.map((c) => (
+                  <div key={String(c.key)} className="min-w-0">
+                    <dt className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-500">
+                      {c.label}
+                    </dt>
+                    <dd className="line-clamp-2 break-words text-[12px] text-ink-700 dark:text-ink-200">
+                      {c.render ? c.render(row[c.key], row) : isEmpty(row[c.key]) ? '—' : String(row[c.key])}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {visibleCols.length > 4 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpanded((s) => ({ ...s, [rowKey]: !s[rowKey] }));
+                }}
+                className="mt-2 text-[11px] font-semibold text-brand-600 dark:text-rose-300"
+              >
+                {showAll ? 'Свернуть' : 'Показать все поля'}
+              </button>
+            )}
+          </div>
+          {rowLink && <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-300" />}
+        </div>
+      </div>
+    );
+  };
+
+  const groupsMode = viewMode === 'groups' && !!groupBy;
+
   return (
     <div
       ref={rootRef}
@@ -372,133 +604,117 @@ export function DataTable<T extends DataRow>({
                   {rowLink && <th className="table-header !w-9 !px-2" aria-label="Открыть" />}
                 </tr>
               </thead>
-              <tbody>
-                {paged.map((row, i) => (
-                  <tr
-                    key={row.id ?? i}
-                    onClick={() => rowLink && navigate(rowLink(row))}
-                    className={`table-row-striped transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/[0.06] ${
-                      rowLink ? 'cursor-pointer' : ''
-                    } ${rowClassName?.(row) ?? ''}`}
-                  >
-                    {columns.map((col) => {
-                      const raw = row[col.key];
-                      const content = col.render ? col.render(raw, row) : isEmpty(raw) ? '—' : String(raw);
-                      const isTitle = titleColumn && col.key === titleColumn.key;
-                      return (
-                        <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5">
-                          {isTitle && row.department && !hasDeptColumn && (
-                            <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
-                              {row.department}
-                            </span>
-                          )}
-                          {col.render ? (
-                            <div className="break-words leading-snug">{content}</div>
-                          ) : (
-                            <div
-                              className={`line-clamp-2 break-words leading-snug ${
-                                isEmpty(raw) ? 'text-ink-300 dark:text-ink-600' : ''
-                              }`}
-                              title={isEmpty(raw) ? undefined : String(raw)}
-                            >
-                              {content}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                    {rowLink && (
-                      <td className="table-cell !px-2 text-center">
-                        <Link
-                          to={rowLink(row)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-all hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-brand-500/10 dark:hover:text-rose-300"
-                          aria-label="Открыть запись"
+              {groupsMode ? (
+                grouped.map((g, gi) => {
+                  const open = isGroupOpen(g.key, gi);
+                  const cap = groupLimit(g.key);
+                  const visibleRows = open ? g.rows.slice(0, cap) : [];
+                  const remaining = g.rows.length - cap;
+                  return (
+                    <tbody key={g.key}>
+                      <tr
+                        className="cursor-pointer select-none"
+                        onClick={() => toggleGroup(g.key, gi)}
+                      >
+                        <td
+                          colSpan={colCount}
+                          className="border-y border-ink-200 bg-ink-50/90 !px-3 !py-2 dark:border-ink-800 dark:bg-ink-800/60"
                         >
-                          <ArrowRight className="h-4 w-4" />
-                        </Link>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
+                          <div className="flex items-center gap-2">
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-ink-400 transition-transform duration-200 ${
+                                open ? '' : '-rotate-90'
+                              }`}
+                            />
+                            {g.dotClass && (
+                              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${g.dotClass}`} />
+                            )}
+                            <span className="text-[12px] font-extrabold uppercase tracking-wide text-ink-700 dark:text-ink-200">
+                              {g.label}
+                            </span>
+                            <span className="rounded-full bg-ink-200/70 px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink-600 dark:bg-ink-700 dark:text-ink-200">
+                              {g.rows.length}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {visibleRows.map((row, i) => renderDesktopRow(row, i))}
+                      {open && remaining > 0 && (
+                        <tr>
+                          <td colSpan={colCount} className="!border-0 bg-transparent !p-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                showMoreGroup(g.key);
+                              }}
+                              className="w-full py-2 text-[12px] font-bold text-brand-600 transition-colors hover:bg-brand-50 dark:text-rose-300 dark:hover:bg-brand-500/10"
+                            >
+                              Показать ещё {Math.min(GROUP_PAGE_STEP, remaining)} из {remaining}
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  );
+                })
+              ) : (
+                <tbody>{paged.map((row, i) => renderDesktopRow(row, i))}</tbody>
+              )}
             </table>
           </div>
 
           {/* Mobile / tablet card list */}
           <div className="divide-y divide-ink-100 dark:divide-ink-800/60 lg:hidden">
-            {paged.map((row, i) => {
-              const rowKey = String(row.id ?? `${currentPage}-${i}`);
-              const visibleCols = columns.filter((c) => {
-                if (titleColumn && c.key === titleColumn.key) return false;
-                if (c.key === 'row_index') return false;
-                return true;
-              });
-              const showAll = expanded[rowKey];
-              const picked = showAll ? visibleCols : visibleCols.filter((c) => !isEmpty(row[c.key])).slice(0, 4);
-              const titleText = titleColumn ? row[titleColumn.key] : null;
-              return (
-                <div
-                  key={rowKey}
-                  onClick={() => rowLink && navigate(rowLink(row))}
-                  className={`p-4 transition-colors active:bg-brand-50/50 dark:active:bg-brand-500/[0.06] ${
-                    rowLink ? 'cursor-pointer' : ''
-                  } ${rowClassName?.(row) ?? ''}`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-7 min-w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 px-1.5 text-[11px] font-bold text-white shadow-sm">
-                      {row.row_index != null ? `№${row.row_index}` : i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      {row.department && !hasDeptColumn && (
-                        <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
-                          {row.department}
+            {groupsMode
+              ? grouped.map((g, gi) => {
+                  const open = isGroupOpen(g.key, gi);
+                  const cap = groupLimit(g.key);
+                  const visibleRows = open ? g.rows.slice(0, cap) : [];
+                  const remaining = g.rows.length - cap;
+                  return (
+                    <div key={g.key}>
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(g.key, gi)}
+                        className="flex w-full items-center gap-2 bg-ink-50/90 px-4 py-2.5 text-left dark:bg-ink-800/60"
+                      >
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform duration-200 ${
+                            open ? '' : '-rotate-90'
+                          }`}
+                        />
+                        {g.dotClass && (
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${g.dotClass}`} />
+                        )}
+                        <span className="text-[12px] font-extrabold uppercase tracking-wide text-ink-700 dark:text-ink-200">
+                          {g.label}
                         </span>
-                      )}
-                      <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-ink-900 dark:text-white">
-                        {titleColumn
-                          ? titleColumn.render
-                            ? titleColumn.render(titleText, row)
-                            : isEmpty(titleText)
-                            ? 'Без названия'
-                            : String(titleText)
-                          : `Запись № ${row.row_index ?? (currentPage - 1) * pageSize + i + 1}`}
-                      </p>
-                      {picked.length > 0 && (
-                        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                          {picked.map((c) => (
-                            <div key={String(c.key)} className="min-w-0">
-                              <dt className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-500">
-                                {c.label}
-                              </dt>
-                              <dd className="line-clamp-2 break-words text-[12px] text-ink-700 dark:text-ink-200">
-                                {c.render ? c.render(row[c.key], row) : isEmpty(row[c.key]) ? '—' : String(row[c.key])}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                      {visibleCols.length > 4 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setExpanded((s) => ({ ...s, [rowKey]: !s[rowKey] }));
-                          }}
-                          className="mt-2 text-[11px] font-semibold text-brand-600 dark:text-rose-300"
-                        >
-                          {showAll ? 'Свернуть' : 'Показать все поля'}
-                        </button>
+                        <span className="ml-auto rounded-full bg-ink-200/70 px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink-600 dark:bg-ink-700 dark:text-ink-200">
+                          {g.rows.length}
+                        </span>
+                      </button>
+                      {open && (
+                        <div className="divide-y divide-ink-100 dark:divide-ink-800/60">
+                          {visibleRows.map((row, i) => renderMobileCard(row, i))}
+                          {remaining > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => showMoreGroup(g.key)}
+                              className="w-full py-2.5 text-[12px] font-bold text-brand-600 dark:text-rose-300"
+                            >
+                              Показать ещё {Math.min(GROUP_PAGE_STEP, remaining)} из {remaining}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                    {rowLink && <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-300" />}
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })
+              : paged.map((row, i) => renderMobileCard(row, i))}
           </div>
 
-          {pager}
+          {!groupsMode && pager}
         </>
       )}
     </div>
@@ -506,4 +722,3 @@ export function DataTable<T extends DataRow>({
 }
 
 export default DataTable;
-

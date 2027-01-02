@@ -8,6 +8,8 @@
  */
 import { normalizeStatusCode, type StatusCode } from './deadlines';
 
+export type { StatusCode } from './deadlines';
+
 export type StatusTone = 'success' | 'info' | 'warning' | 'neutral';
 
 export interface StatusOption {
@@ -72,6 +74,39 @@ export function getRowStatusClass(row: any): string {
   const option = getStatusOption(getRecordStatusCode(row));
   return option ? option.rowClass : '';
 }
+
+/** Конфигурация сворачиваемых групп реестра (порядок = порядок в таблице). */
+export interface StatusGroupConfig {
+  key: StatusCode;
+  label: string;
+  /** Полностью литеральный класс точки-индикатора (сканируется Tailwind). */
+  dotClass: string;
+}
+
+export const STATUS_GROUPS: StatusGroupConfig[] = [
+  { key: 'resolved', label: 'Устранено / не выявлено', dotClass: 'bg-emerald-500' },
+  { key: 'in_progress', label: 'На стадии проверки', dotClass: 'bg-sky-500' },
+  { key: 'partially_resolved', label: 'Устранено не полностью', dotClass: 'bg-amber-500' },
+  { key: 'unknown', label: 'Без статуса / другое', dotClass: 'bg-ink-300 dark:bg-ink-600' },
+];
+
+/** Широкий цветной левый бордюр карточки записи (без сдвига раскладки). */
+export const STATUS_ACCENT_CLASS: Record<StatusCode, string> = {
+  resolved: 'border-l-4 border-l-emerald-500',
+  in_progress: 'border-l-4 border-l-sky-500',
+  partially_resolved: 'border-l-4 border-l-amber-500',
+  unknown: '',
+};
+
+/** Активные цвета чипов фильтра (полностью литеральные классы). */
+export const STATUS_CHIP_ACTIVE_CLASS: Record<StatusCode, string> = {
+  resolved:
+    'border-emerald-300 bg-emerald-500 text-white dark:border-emerald-400 dark:bg-emerald-500',
+  in_progress: 'border-sky-300 bg-sky-500 text-white dark:border-sky-400 dark:bg-sky-500',
+  partially_resolved:
+    'border-amber-300 bg-amber-500 text-white dark:border-amber-400 dark:bg-amber-500',
+  unknown: 'border-ink-400 bg-ink-500 text-white dark:border-ink-500 dark:bg-ink-600',
+};
 
 /** Исходный текст статуса записи (для тултипов и селектов). */
 export function getRecordStatusText(row: any): string {

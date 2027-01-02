@@ -13,8 +13,10 @@ import {
   getTrafficLight,
   getArticleHints,
   TRAFFIC_LIGHT_META,
+  normalizeStatusCode,
   type DeadlineRecord,
 } from '@/lib/deadlines';
+import { STATUS_ACCENT_CLASS } from '@/lib/statuses';
 import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 
 export default function InspectionCard() {
@@ -25,6 +27,7 @@ export default function InspectionCard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [statusValue, setStatusValue] = useState('');
   const [inspectionType, setInspectionType] = useState<'plan' | 'unscheduled'>('plan');
   const isNew = id === 'new' || !id;
   const readOnly = profile?.role === 'viewer';
@@ -32,6 +35,7 @@ export default function InspectionCard() {
   useEffect(() => {
     if (isNew) {
       setRecord({} as any);
+      setStatusValue('');
       setLoading(false);
       return;
     }
@@ -48,6 +52,7 @@ export default function InspectionCard() {
         .single();
       if (error) throw error;
       setRecord(data);
+      setStatusValue(data.status ?? data.status_raw ?? '');
     } catch (err: any) {
       setError(err.message || 'Карточка не найдена');
     } finally {
@@ -178,6 +183,7 @@ export default function InspectionCard() {
   const trafficLight = getTrafficLight((record || {}) as DeadlineRecord);
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
   const articleHints = getArticleHints(record || {});
+  const statusAccent = STATUS_ACCENT_CLASS[normalizeStatusCode(null, statusValue || null)] ?? '';
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -266,7 +272,7 @@ export default function InspectionCard() {
         </div>
       )}
 
-      <div className="card">
+      <div className={`card ${statusAccent}`}>
         <div className="border-b border-ink-200/70 dark:border-ink-800/70 bg-ink-50/60 dark:bg-ink-900/60 px-4 py-3">
           <h2 className="flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-ink-900 dark:text-white">
             <Edit className="h-4 w-4" /> Данные проверки
@@ -453,7 +459,8 @@ export default function InspectionCard() {
               </label>
               <StatusSelect
                 name="status"
-                defaultValue={record.status ?? record.status_raw ?? ''}
+                value={statusValue}
+                onValueChange={setStatusValue}
               />
             </div>
           </div>

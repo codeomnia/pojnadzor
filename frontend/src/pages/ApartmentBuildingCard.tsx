@@ -13,6 +13,7 @@ import {
   getTrafficLight,
   getArticleHints,
   TRAFFIC_LIGHT_META,
+  normalizeStatusCode,
   type DeadlineRecord,
 } from '@/lib/deadlines';
 import {
@@ -20,6 +21,7 @@ import {
   normalizeLegacyMultistory,
   MULTISTORY_TABLE,
 } from '@/lib/multistory';
+import { STATUS_ACCENT_CLASS } from '@/lib/statuses';
 import { Save, Edit, ArrowLeft, Building2, Landmark, Clock, AlertTriangle, Info } from 'lucide-react';
 
 function intOrNull(value: FormDataEntryValue | null): number | null {
@@ -37,12 +39,14 @@ export default function ApartmentBuildingCard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [statusValue, setStatusValue] = useState('');
   const isNew = id === 'new' || !id;
   const readOnly = profile?.role === 'viewer';
 
   useEffect(() => {
     if (isNew) {
       setRecord({} as any);
+      setStatusValue('');
       setLoading(false);
       return;
     }
@@ -76,6 +80,7 @@ export default function ApartmentBuildingCard() {
       }
       if (loadError) throw loadError;
       setRecord(data);
+      setStatusValue(data.status_raw ?? data.status ?? '');
     } catch (err: any) {
       setError(err.message || 'Карточка не найдена');
     } finally {
@@ -219,6 +224,7 @@ export default function ApartmentBuildingCard() {
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
   const articleHints = getArticleHints(record || {});
   const warningHints = articleHints.filter((h) => h.level === 'warning');
+  const statusAccent = STATUS_ACCENT_CLASS[normalizeStatusCode(null, statusValue || null)] ?? '';
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -285,7 +291,7 @@ export default function ApartmentBuildingCard() {
         </div>
       )}
 
-      <div className="card">
+      <div className={`card ${statusAccent}`}>
         <div className="border-b border-ink-200/70 dark:border-ink-800/70 bg-ink-50/60 dark:bg-ink-900/60 px-4 py-3">
           <h2 className="flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-ink-900 dark:text-white">
             <Edit className="h-4 w-4" /> Данные многоквартирного дома
@@ -399,7 +405,8 @@ export default function ApartmentBuildingCard() {
               <label className="label !mb-0">Статус</label>
               <StatusSelect
                 name="status_raw"
-                defaultValue={record.status_raw ?? ''}
+                value={statusValue}
+                onValueChange={setStatusValue}
               />
             </div>
           </div>
