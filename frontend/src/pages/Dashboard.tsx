@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { fetchAllRows } from '@/lib/fetchAll';
+import { supabase } from '@/lib/supabase';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { LogoMark } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
@@ -114,7 +114,6 @@ export function Dashboard() {
 
       // Меняем count: 'exact' на count: 'estimated' — скорость в 10–100×
       const countEst = { count: 'estimated' };
-      const countExact = { count: 'exact', head: true };
 
       const [jRes, aRes, fRes, iRes, overdueRes, warningRes] = await Promise.all([
         withDept(supabase.from('juridical_persons').select('id', countEst)),

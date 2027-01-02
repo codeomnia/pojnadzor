@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/layout';
 import { addWorkingDays, getVisibleDepartments, DEPARTMENTS, type UserRole } from '@/types';
 import {
   AlertTriangle,
@@ -29,7 +31,7 @@ export default function ManagerDashboardPage() {
       // Меняем count: 'exact' на count: 'estimated' — статистика загружается в 10–100× быстрее
       const countEst = { count: 'estimated' };
 
-      const [jp, ab, fires, ign, zonesRes] = await Promise.all([
+      const [jpRes, abRes, firesRes, ignRes, zonesRes] = await Promise.all([
         supabase
           .from('juridical_persons')
           .select('id, department, prescription_deadline, intensified_control_until, status', countEst)
@@ -49,7 +51,11 @@ export default function ManagerDashboardPage() {
         supabase.from('zones').select('*'),
       ]);
 
-      const zones = zonesRes.data ?? [];
+      const jp = (jpRes.data ?? []) as any[];
+      const ab = (abRes.data ?? []) as any[];
+      const fires = (firesRes.data ?? []) as any[];
+      const ign = (ignRes.data ?? []) as any[];
+      const zones = (zonesRes.data ?? []) as any[];
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
