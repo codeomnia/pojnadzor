@@ -16,6 +16,7 @@ import ManagerDashboardPage from '@/pages/ManagerDashboard';
 import TelegramSettingsPage from '@/pages/TelegramSettings';
 import UserManagementPage from '@/pages/UserManagement';
 import { TopNav, BottomNav } from '@/components/layout';
+import { Toaster } from '@/components/Toast';
 
 const router = createBrowserRouter([
   {
@@ -130,6 +131,7 @@ function AppShell() {
         </div>
       </main>
       <BottomNav />
+      <Toaster />
     </div>
   );
 }

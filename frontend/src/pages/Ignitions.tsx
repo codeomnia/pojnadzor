@@ -3,15 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
-import { RowDetail, textOrNull } from '@/components/RowDetail';
+import { textOrNull } from '@/components/RowDetail';
+import { useDepartmentFilter } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { AlertTriangle, Flame, Plus, Users, Ruler } from 'lucide-react';
-import { canEditData, type Department, type UserRole } from '@/types';
+import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-
-type FilterValue = Department | 'Все';
 
 const COLUMNS = [
   { key: 'row_index', label: '№ п/п' },
@@ -28,7 +27,7 @@ const COLUMNS = [
 export function IgnitionsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deptFilter, setDeptFilter] = useState<FilterValue>('Все');
+  const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -122,14 +121,11 @@ export function IgnitionsPage() {
           exportFilename="ignitions"
           showExport
           rowLink={(row) => `/ignitions/${row.id}`}
-          renderDetail={(row) => (
-            <RowDetail
-              fields={[
-                { label: 'Принятое решение (дознание, проверка, решение, дата)', value: textOrNull(row.decision), full: true },
-                { label: 'Примечание', value: textOrNull(row.notes), full: true },
-              ]}
-            />
-          )}
+          syncUrlSearch
+          detailFields={(row) => [
+            { label: 'Принятое решение (дознание, проверка, решение, дата)', value: textOrNull(row.decision), full: true },
+            { label: 'Примечание', value: textOrNull(row.notes), full: true },
+          ]}
           emptyMessage="Записей не найдено"
         />
       )}

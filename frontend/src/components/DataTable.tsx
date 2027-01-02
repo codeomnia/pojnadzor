@@ -1,6 +1,8 @@
 ﻿import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ExportButton } from '@/components/ExportButton';
+import { RowDetail, hasDetailFields, type DetailField } from '@/components/RowDetail';
+import { formatCellValue } from '@/lib/format';
 import {
   Search,
   ArrowUpDown,
@@ -56,6 +58,13 @@ interface DataTableProps<T extends DataRow> {
   defaultView?: 'list' | 'groups';
   /** Содержимое раскрывающейся детальной строки (длинные поля записи). */
   renderDetail?: (row: T) => React.ReactNode;
+  /**
+   * Поля раскрывающейся строки. Если у записи все поля пусты, шеврон и
+   * кнопка «Подробнее» не показываются (нечего раскрывать).
+   */
+  detailFields?: (row: T) => DetailField[];
+  /** Синхронизировать поиск с URL (?q=), чтобы ссылка сохраняла запрос. */
+  syncUrlSearch?: boolean;
   /** Минимальная ширина таблицы в px: включает горизонтальную прокрутку широких реестров. */
   tableMinWidth?: number;
 }
@@ -151,10 +160,40 @@ export function DataTable<T extends DataRow>({
   groups,
   defaultView = 'list',
   renderDetail,
+  detailFields,
+  syncUrlSearch = false,
   tableMinWidth,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState(() =>
+    syncUrlSearch ? searchParams.get('q') ?? '' : ''
+  );
+
+  const updateSearch = (v: string) => {
+    setSearch(v);
+    if (!syncUrlSearch) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (v.trim()) next.set('q', v);
+        else next.delete('q');
+        return next;
+      },
+      { replace: true }
+    );
+  };
+
+  const detailFor = (row: T): React.ReactNode | null => {
+    if (renderDetail) return renderDetail(row);
+    if (detailFields) return <RowDetail fields={detailFields(row)} />;
+    return null;
+  };
+  const rowHasDetail = (row: T): boolean => {
+    if (renderDetail) return true;
+    if (detailFields) return hasDetailFields(detailFields(row));
+    return false;
+  };
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -360,14 +399,14 @@ export function DataTable<T extends DataRow>({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateSearch(e.target.value)}
             placeholder="Поиск по таблице…"
             className="input-field !py-2 pl-9 pr-8 text-[13px]"
           />
           {search && (
             <button
               type="button"
-              onClick={() => setSearch('')}
+              onClick={() => updateSearch('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200"
               aria-label="Очистить поиск"
             >
@@ -442,7 +481,9 @@ export function DataTable<T extends DataRow>({
       </div>
     ) : null;
 
-  const renderDesktopRow = (row: T, i: number) => (
+  const renderDesktopRow = (row: T, i: number) => {
+    const hasDetail = rowHasDetail(row);
+    return (
     <tr
       key={row.id ?? i}
       onClick={() => rowLink && navigate(rowLink(row))}
@@ -452,14 +493,14 @@ export function DataTable<T extends DataRow>({
     >
       {columns.map((col, ci) => {
         const raw = row[col.key];
-        const content = col.render ? col.render(raw, row) : isEmpty(raw) ? '—' : String(raw);
+        const content = col.render ? col.render(raw, row) : isEmpty(raw) ? '—' : formatCellValue(raw);
         const isTitle = titleColumn && col.key === titleColumn.key;
         const rk = rowExpandKey(row, i);
         const rowOpen = !!openRows[rk];
         return (
           <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5">
-            <div className={renderDetail && ci === 0 ? 'flex items-start gap-1' : 'contents'}>
-              {renderDetail && ci === 0 && (
+            <div className={hasDetail && ci === 0 ? 'flex items-start gap-1' : 'contents'}>
+              {hasDetail && ci === 0 && (
                 <button
                   type="button"
                   aria-label={rowOpen ? 'Свернуть подробности' : 'Показать подробности'}
@@ -511,20 +552,21 @@ export function DataTable<T extends DataRow>({
         </td>
       )}
     </tr>
-  );
+    );
+  };
 
   const renderDesktopRows = (row: T, i: number) => {
     const rk = rowExpandKey(row, i);
     return (
       <Fragment key={rk}>
         {renderDesktopRow(row, i)}
-        {renderDetail && openRows[rk] && (
+        {openRows[rk] && rowHasDetail(row) && (
           <tr>
             <td
               colSpan={colCount}
               className="!p-4 align-top border-b border-ink-200 bg-ink-50/90 dark:border-ink-800 dark:bg-ink-950/50"
             >
-              {renderDetail(row)}
+              {detailFor(row)}
             </td>
           </tr>
         )}
@@ -542,6 +584,7 @@ export function DataTable<T extends DataRow>({
     const showAll = expanded[rowKey];
     const picked = showAll ? visibleCols : visibleCols.filter((c) => !isEmpty(row[c.key])).slice(0, 4);
     const titleText = titleColumn ? row[titleColumn.key] : null;
+    const hasDetail = rowHasDetail(row);
     return (
       <div
         key={rowKey}
@@ -577,7 +620,11 @@ export function DataTable<T extends DataRow>({
                       {c.label}
                     </dt>
                     <dd className="line-clamp-2 break-words text-[12px] text-ink-700 dark:text-ink-200">
-                      {c.render ? c.render(row[c.key], row) : isEmpty(row[c.key]) ? '—' : String(row[c.key])}
+                      {c.render
+                        ? c.render(row[c.key], row)
+                        : isEmpty(row[c.key])
+                        ? '—'
+                        : formatCellValue(row[c.key])}
                     </dd>
                   </div>
                 ))}
@@ -595,7 +642,7 @@ export function DataTable<T extends DataRow>({
                 {showAll ? 'Свернуть' : 'Показать все поля'}
               </button>
             )}
-            {renderDetail && (
+            {hasDetail && (
               <div className="mt-2">
                 <button
                   type="button"
@@ -618,7 +665,7 @@ export function DataTable<T extends DataRow>({
                     className="mt-2 rounded-xl border border-ink-200/80 bg-ink-50/80 p-3 dark:border-ink-800 dark:bg-ink-950/40"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {renderDetail(row)}
+                    {detailFor(row)}
                   </div>
                 )}
               </div>
@@ -643,8 +690,9 @@ export function DataTable<T extends DataRow>({
         empty
       ) : (
         <>
-          {/* Desktop table: fixed layout so every column fits the page width */}
-          <div className="hidden lg:block overflow-x-auto">
+          {/* Desktop table: fixed layout so every column fits the page width;
+              own scroll area keeps the header visible while scrolling rows */}
+          <div className="hidden lg:block max-h-[72vh] overflow-auto">
             <table
               className="w-full table-fixed border-collapse"
               style={tableMinWidth ? { minWidth: tableMinWidth } : undefined}
@@ -660,7 +708,7 @@ export function DataTable<T extends DataRow>({
                   {columns.map((col) => {
                     const active = sortKey === String(col.key);
                     return (
-                      <th key={String(col.key)} className="table-header !whitespace-normal !px-2.5 !py-2.5 align-bottom">
+                      <th key={String(col.key)} className="table-header sticky top-0 z-20 !whitespace-normal !px-2.5 !py-2.5 align-bottom">
                         <button
                           type="button"
                           onClick={() => toggleSort(String(col.key))}
@@ -683,7 +731,7 @@ export function DataTable<T extends DataRow>({
                       </th>
                     );
                   })}
-                  {rowLink && <th className="table-header !w-9 !px-2" aria-label="Открыть" />}
+                  {rowLink && <th className="table-header sticky top-0 z-20 !w-9 !px-2" aria-label="Открыть" />}
                 </tr>
               </thead>
               {groupsMode ? (

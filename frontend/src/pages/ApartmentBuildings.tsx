@@ -3,16 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
-import { RowDetail, textOrNull } from '@/components/RowDetail';
+import { textOrNull } from '@/components/RowDetail';
+import { useDepartmentFilter, useStatusFilterParam } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck } from 'lucide-react';
-import { canEditData, type Department, type UserRole } from '@/types';
+import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { isMissingSchemaError, normalizeLegacyMultistory, MULTISTORY_TABLE } from '@/lib/multistory';
 import { StatusCell } from '@/components/StatusCell';
-import { StatusFilterChips, type StatusFilterValue, type StatusCounts } from '@/components/StatusFilterChips';
+import { StatusFilterChips, type StatusCounts } from '@/components/StatusFilterChips';
 import { normalizeStatusCode } from '@/lib/deadlines';
 import {
   STATUS_GROUPS,
@@ -20,7 +21,7 @@ import {
   getRecordStatusCode,
 } from '@/lib/statuses';
 
-type FilterValue = Department | 'Все';
+
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -37,9 +38,9 @@ function AnomalyBadge({ row }: { row: any }) {
 export function ApartmentBuildingsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deptFilter, setDeptFilter] = useState<FilterValue>('Все');
+  const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('all');
+  const [statusFilter, setStatusFilter] = useStatusFilterParam();
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -251,16 +252,13 @@ export function ApartmentBuildingsPage() {
           groups={STATUS_GROUPS as any}
           defaultView="groups"
           tableMinWidth={1560}
-          renderDetail={(row) => (
-            <RowDetail
-              fields={[
-                { label: 'Статус (полная формулировка)', value: textOrNull(row.status_raw ?? row.status) },
-                { label: 'Выявленные нарушения (полный текст)', value: textOrNull(row.violations_found), full: true, tone: 'danger' },
-                { label: 'Устранённые нарушения (полный текст)', value: textOrNull(row.violations_resolved), full: true, tone: 'success' },
-                { label: 'Примечание (инспектор, пометки)', value: textOrNull(row.notes), full: true },
-              ]}
-            />
-          )}
+          syncUrlSearch
+          detailFields={(row) => [
+            { label: 'Статус (полная формулировка)', value: textOrNull(row.status_raw ?? row.status) },
+            { label: 'Выявленные нарушения (полный текст)', value: textOrNull(row.violations_found), full: true, tone: 'danger' },
+            { label: 'Устранённые нарушения (полный текст)', value: textOrNull(row.violations_resolved), full: true, tone: 'success' },
+            { label: 'Примечание (инспектор, пометки)', value: textOrNull(row.notes), full: true },
+          ]}
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}

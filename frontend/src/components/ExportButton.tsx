@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatIsoDateValue } from '@/lib/format';
 
 interface ExportButtonProps {
   data: any[];
@@ -39,6 +40,7 @@ export function ExportButton({
             ? col.exportValue(row)
             : row[key];
         if (val === null || val === undefined) val = '';
+        if (typeof val === 'string') val = formatIsoDateValue(val) ?? val;
         if (typeof val === 'object') val = JSON.stringify(val);
         return val;
       });

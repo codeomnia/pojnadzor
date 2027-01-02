@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { formatIsoDateValue } from '@/lib/format';
 
 export interface DetailField {
   label: string;
@@ -22,12 +23,24 @@ function hasValue(v: ReactNode | null | undefined): boolean {
   return true;
 }
 
+/** Есть ли в записи хотя бы одно непустое поле для раскрывающейся строки. */
+export function hasDetailFields(fields: DetailField[]): boolean {
+  return fields.some((f) => hasValue(f.value));
+}
+
+function formatDetailValue(v: ReactNode | null | undefined): ReactNode | null | undefined {
+  if (typeof v === 'string') return formatIsoDateValue(v) ?? v;
+  return v;
+}
+
 /**
  * Сетка подписанных полей для раскрывающейся строки реестра.
  * Пустые поля скрываются, длинные тексты сохраняют переносы строк Excel.
  */
 export function RowDetail({ fields }: { fields: DetailField[] }) {
-  const visible = fields.filter((f) => hasValue(f.value));
+  const visible = fields
+    .map((f) => ({ ...f, value: formatDetailValue(f.value) }))
+    .filter((f) => hasValue(f.value));
   if (visible.length === 0) {
     return (
       <p className="text-[12px] font-medium text-ink-400 dark:text-ink-500">

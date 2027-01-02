@@ -3,15 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
-import { RowDetail, textOrNull } from '@/components/RowDetail';
+import { textOrNull } from '@/components/RowDetail';
+import { useDepartmentFilter } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { ShieldAlert, Flame, Plus, Users, RotateCcw } from 'lucide-react';
-import { canEditData, type Department, type UserRole } from '@/types';
+import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-
-type FilterValue = Department | 'Все';
 
 const COLUMNS = [
   { key: 'row_index', label: '№ п/п' },
@@ -60,7 +59,7 @@ const COLUMNS = [
 export function FiresPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deptFilter, setDeptFilter] = useState<FilterValue>('Все');
+  const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -151,17 +150,14 @@ export function FiresPage() {
           showExport
           rowLink={(row) => `/fires/${row.id}`}
           tableMinWidth={1320}
-          renderDetail={(row) => (
-            <RowDetail
-              fields={[
-                { label: 'Получили травмы (Ф.И.О., г.р., статус)', value: textOrNull(row.injured), tone: 'warning' },
-                { label: 'Сведения о погибших (Ф.И.О., г.р., статус)', value: textOrNull(row.deceased), tone: 'danger' },
-                { label: 'Принятое решение по пожару (УД / отказ / №)', value: textOrNull(row.decision), full: true },
-                { label: 'Принятые меры, возмещение ущерба', value: textOrNull(row.measures), full: true },
-                { label: 'Примечание', value: textOrNull(row.notes), full: true },
-              ]}
-            />
-          )}
+          syncUrlSearch
+          detailFields={(row) => [
+            { label: 'Получили травмы (Ф.И.О., г.р., статус)', value: textOrNull(row.injured), tone: 'warning' },
+            { label: 'Сведения о погибших (Ф.И.О., г.р., статус)', value: textOrNull(row.deceased), tone: 'danger' },
+            { label: 'Принятое решение по пожару (УД / отказ / №)', value: textOrNull(row.decision), full: true },
+            { label: 'Принятые меры, возмещение ущерба', value: textOrNull(row.measures), full: true },
+            { label: 'Примечание', value: textOrNull(row.notes), full: true },
+          ]}
           emptyMessage="Записей не найдено"
         />
       )}

@@ -8,6 +8,7 @@ import {
   type StatusTone,
 } from '@/lib/statuses';
 import { StatusBadge } from '@/components/StatusBadge';
+import { showToast } from '@/components/Toast';
 
 const SELECT_TONE: Record<StatusTone, string> = {
   success:
@@ -58,8 +59,10 @@ export function StatusCell({ row, canEdit, onSave }: StatusCellProps) {
           setError(false);
           try {
             await onSave(row, next);
+            showToast('Статус сохранён', 'success');
           } catch {
             setError(true);
+            showToast('Не удалось сохранить статус. Попробуйте ещё раз.', 'error');
           } finally {
             setPending(false);
           }

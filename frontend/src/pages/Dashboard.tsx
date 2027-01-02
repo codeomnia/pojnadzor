@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { LogoMark } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
+import { useDepartmentFilter } from '@/hooks/useFilterParams';
 import {
   Building2,
   Landmark,
@@ -22,7 +23,6 @@ import {
   canEditData,
   canViewManagerDashboard,
   getRoleLabel,
-  type Department,
   type UserRole,
 } from '@/types';
 
@@ -94,7 +94,7 @@ export function Dashboard() {
     warningActs: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [deptFilter, setDeptFilter] = useState<Department | 'Все'>('Все');
+  const [deptFilter, setDeptFilter] = useDepartmentFilter();
 
   useEffect(() => {
     loadStats();
