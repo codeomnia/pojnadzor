@@ -498,8 +498,8 @@ export function DataTable<T extends DataRow>({
         const rk = rowExpandKey(row, i);
         const rowOpen = !!openRows[rk];
         return (
-          <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5">
-            <div className={hasDetail && ci === 0 ? 'flex items-start gap-1' : 'contents'}>
+          <td key={String(col.key)} className="table-cell !px-2.5 !py-2.5 text-center align-middle">
+            <div className={hasDetail && ci === 0 ? 'flex items-center justify-center gap-1' : 'contents'}>
               {hasDetail && ci === 0 && (
                 <button
                   type="button"
@@ -516,17 +516,17 @@ export function DataTable<T extends DataRow>({
                   />
                 </button>
               )}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 text-center">
                 {isTitle && row.department && !hasDeptColumn && (
                   <span className="mb-1 inline-flex max-w-full truncate rounded-md bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500 dark:text-ink-300">
                     {row.department}
                   </span>
                 )}
                 {col.render ? (
-                  <div className="break-words leading-snug">{content}</div>
+                  <div className="break-words leading-snug text-center">{content}</div>
                 ) : (
                   <div
-                    className={`line-clamp-2 break-words leading-snug ${
+                    className={`line-clamp-2 break-words leading-snug text-center ${
                       isEmpty(raw) ? 'text-ink-300 dark:text-ink-600' : ''
                     }`}
                     title={isEmpty(raw) ? undefined : String(raw)}
@@ -708,11 +708,11 @@ export function DataTable<T extends DataRow>({
                   {columns.map((col) => {
                     const active = sortKey === String(col.key);
                     return (
-                      <th key={String(col.key)} className="table-header sticky top-0 z-20 !whitespace-normal !px-2.5 !py-2.5 align-bottom">
+                      <th key={String(col.key)} className="table-header sticky top-0 z-20 !whitespace-normal !px-2.5 !py-2.5 align-middle text-center">
                         <button
                           type="button"
                           onClick={() => toggleSort(String(col.key))}
-                          className={`group inline-flex items-start gap-1 text-left leading-tight transition-colors hover:text-brand-600 dark:hover:text-rose-300 ${
+                          className={`group inline-flex items-start justify-center gap-1 text-center leading-tight transition-colors hover:text-brand-600 dark:hover:text-rose-300 ${
                             active ? 'text-brand-600 dark:text-rose-300' : ''
                           }`}
                           title={`Сортировать: ${col.label}`}

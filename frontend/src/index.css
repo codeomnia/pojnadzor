@@ -71,10 +71,10 @@
   }
   .table-header {
     /* Сплошной фон: шапка липкая (sticky) при прокрутке широких таблиц. */
-    @apply px-4 py-3 text-left text-[11px] font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider bg-ink-50 dark:bg-ink-900 border border-b border-l border-ink-200 dark:border-ink-500/60 whitespace-nowrap;
+    @apply px-4 py-3 text-center align-middle text-[11px] font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider bg-ink-50 dark:bg-ink-900 border border-b border-l border-ink-200 dark:border-ink-500/60 whitespace-nowrap;
   }
   .table-cell {
-    @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border border-b border-l border-ink-200 dark:border-ink-500/60;
+    @apply px-4 py-3 align-middle text-center text-[13px] text-ink-800 dark:text-ink-200 border border-b border-l border-ink-200 dark:border-ink-500/60;
   }
 
   /* ============================================================
