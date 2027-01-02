@@ -5,28 +5,15 @@ import { fetchAllRows } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
-import { Building2, Landmark, Plus, AlertTriangle, Clock, Filter, ShieldCheck } from 'lucide-react';
+import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck } from 'lucide-react';
 import { canEditData, type Department, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { getTrafficLight, TRAFFIC_LIGHT_META } from '@/lib/deadlines';
 import { isMissingSchemaError, normalizeLegacyMultistory, MULTISTORY_TABLE } from '@/lib/multistory';
+import { StatusBadge } from '@/components/StatusBadge';
+import { getRowStatusClass, getRecordStatusCode } from '@/lib/statuses';
 
 type FilterValue = Department | 'Все';
-
-function TrafficLightBadge({ row }: { row: any }) {
-  const result = getTrafficLight(row);
-  const meta = TRAFFIC_LIGHT_META[result.status];
-  return (
-    <span
-      title={result.reasons.map((r) => r.message).join('\n') || meta.label}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-      {meta.label}
-    </span>
-  );
-}
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -53,19 +40,12 @@ const COLUMNS = [
   { key: 'enhanced_regime_2_until', label: 'II-перевод до' },
   { key: 'enhanced_inspection_1_date', label: 'I-дата' },
   { key: 'enhanced_inspection_2_date', label: 'II-дата' },
-  { key: 'status_raw', label: 'Статус' },
-  { key: 'notes', label: 'Примечание' },
   {
-    key: 'traffic_light',
-    label: 'Светофор',
-    render: (_val: any, row: any) => <TrafficLightBadge row={row} />,
-    exportValue: (row: any) => {
-      const result = getTrafficLight(row);
-      const meta = TRAFFIC_LIGHT_META[result.status];
-      const reasons = result.reasons.map((r) => r.message).join('; ');
-      return reasons ? `${meta.label}: ${reasons}` : meta.label;
-    },
+    key: 'status_raw',
+    label: 'Статус',
+    render: (_val: any, row: any) => <StatusBadge row={row} />,
   },
+  { key: 'notes', label: 'Примечание' },
   {
     key: 'has_data_anomaly',
     label: 'Данные',
@@ -135,7 +115,7 @@ export function ApartmentBuildingsPage() {
       (deptFilter === 'Все' || d.department === deptFilter) &&
       (!onlyAnomalies || d.has_data_anomaly === true)
   );
-  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
+  const partialCount = filtered.filter((d) => getRecordStatusCode(d) === 'partially_resolved').length;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
   const onEnhancedControl = filtered.filter(
     (d) => d.enhanced_regime_1_until || d.enhanced_regime_2_until
@@ -178,7 +158,7 @@ export function ApartmentBuildingsPage() {
           icon={ShieldCheck}
           color="yellow"
         />
-        <StatCard title="Красная зона (светофор)" value={redCount} icon={Clock} color="red" />
+        <StatCard title="Устранено не полностью" value={partialCount} icon={AlertCircle} color="yellow" />
       </div>
 
       {loading ? (
@@ -198,6 +178,7 @@ export function ApartmentBuildingsPage() {
           showExport
           titleKey="building_address"
           rowLink={(row) => `/apartment-buildings/${row.id}`}
+          rowClassName={getRowStatusClass}
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}

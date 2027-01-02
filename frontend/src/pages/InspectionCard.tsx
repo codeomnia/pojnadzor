@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DepartmentField } from '@/components/DepartmentField';
+import { StatusSelect } from '@/components/StatusSelect';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
 import { addWorkingDays } from '@/types';
@@ -450,10 +451,9 @@ export default function InspectionCard() {
               <label className="label !mb-0">
                 Статус
               </label>
-              <input
+              <StatusSelect
                 name="status"
-                defaultValue={record.status}
-                className="input-field"
+                defaultValue={record.status ?? record.status_raw ?? ''}
               />
             </div>
           </div>

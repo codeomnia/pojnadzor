@@ -44,11 +44,9 @@
 }
 
 @layer components {
-  .table-row-striped tr:nth-child(odd) {
-    @apply bg-ink-50 dark:bg-ink-900/50;
-  }
-  .table-row-striped tr:hover {
-    @apply bg-brand-50/40 dark:bg-brand-500/10;
+  /* Зебра: класс table-row-striped навешивается на сам <tr>. */
+  tr.table-row-striped:nth-child(odd) {
+    @apply bg-ink-50/80 dark:bg-ink-900/40;
   }
   .table-cell-enhanced {
     @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border-b border-ink-600 dark:border-ink-400/70;
@@ -77,6 +75,80 @@
   .table-cell {
     @apply px-4 py-3 align-top text-[13px] text-ink-800 dark:text-ink-200 border border-b border-l border-ink-200 dark:border-ink-500/60;
   }
+
+  /* ============================================================
+     Статусные строки реестров (цвет по статусу проверки)
+     Бейдж статуса — в колонке, здесь — мягкий фон строки и
+     акцентная полоса 3px у левого края (inset box-shadow).
+     ============================================================ */
+  tr.table-row-striped.row-status-resolved {
+    background-color: rgba(16, 185, 129, 0.08);
+  }
+  tr.table-row-striped.row-status-resolved:hover {
+    background-color: rgba(16, 185, 129, 0.16);
+  }
+  tr.table-row-striped.row-status-progress {
+    background-color: rgba(14, 165, 233, 0.08);
+  }
+  tr.table-row-striped.row-status-progress:hover {
+    background-color: rgba(14, 165, 233, 0.16);
+  }
+  tr.table-row-striped.row-status-partial {
+    background-color: rgba(245, 158, 11, 0.10);
+  }
+  tr.table-row-striped.row-status-partial:hover {
+    background-color: rgba(245, 158, 11, 0.18);
+  }
+  .dark tr.table-row-striped.row-status-resolved {
+    background-color: rgba(16, 185, 129, 0.15);
+  }
+  .dark tr.table-row-striped.row-status-resolved:hover {
+    background-color: rgba(16, 185, 129, 0.24);
+  }
+  .dark tr.table-row-striped.row-status-progress {
+    background-color: rgba(14, 165, 233, 0.15);
+  }
+  .dark tr.table-row-striped.row-status-progress:hover {
+    background-color: rgba(14, 165, 233, 0.24);
+  }
+  .dark tr.table-row-striped.row-status-partial {
+    background-color: rgba(245, 158, 11, 0.17);
+  }
+  .dark tr.table-row-striped.row-status-partial:hover {
+    background-color: rgba(245, 158, 11, 0.27);
+  }
+  tr.row-status-resolved > td:first-child {
+    box-shadow: inset 3px 0 0 0 #10b981;
+  }
+  tr.row-status-progress > td:first-child {
+    box-shadow: inset 3px 0 0 0 #0ea5e9;
+  }
+  tr.row-status-partial > td:first-child {
+    box-shadow: inset 3px 0 0 0 #f59e0b;
+  }
+  /* Мобильные карточки (та же строка данных в режиме < lg) */
+  div.row-status-resolved {
+    background-color: rgba(16, 185, 129, 0.07);
+    box-shadow: inset 3px 0 0 0 #10b981;
+  }
+  div.row-status-progress {
+    background-color: rgba(14, 165, 233, 0.07);
+    box-shadow: inset 3px 0 0 0 #0ea5e9;
+  }
+  div.row-status-partial {
+    background-color: rgba(245, 158, 11, 0.09);
+    box-shadow: inset 3px 0 0 0 #f59e0b;
+  }
+  .dark div.row-status-resolved {
+    background-color: rgba(16, 185, 129, 0.14);
+  }
+  .dark div.row-status-progress {
+    background-color: rgba(14, 165, 233, 0.14);
+  }
+  .dark div.row-status-partial {
+    background-color: rgba(245, 158, 11, 0.16);
+  }
+
   .section-title {
     @apply font-display text-xl font-extrabold tracking-tight text-ink-900 dark:text-white;
   }

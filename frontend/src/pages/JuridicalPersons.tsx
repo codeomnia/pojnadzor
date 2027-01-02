@@ -8,22 +8,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { canEditData, type Department, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
-import { getTrafficLight, TRAFFIC_LIGHT_META } from '@/lib/deadlines';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, Clock, Filter } from 'lucide-react';
-
-function TrafficLightBadge({ row }: { row: any }) {
-  const result = getTrafficLight(row);
-  const meta = TRAFFIC_LIGHT_META[result.status];
-  return (
-    <span
-      title={result.reasons.map((r) => r.message).join('\n') || meta.label}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-      {meta.label}
-    </span>
-  );
-}
+import { StatusBadge } from '@/components/StatusBadge';
+import { getRowStatusClass, getRecordStatusCode } from '@/lib/statuses';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -48,17 +35,10 @@ const COLUMNS = [
   { key: 'prescription_deadline', label: 'Срок предписания' },
   { key: 'violations_found', label: 'Наруш. выявлено' },
   { key: 'violations_fixed', label: 'Наруш. устранено' },
-  { key: 'status', label: 'Статус' },
   {
-    key: 'traffic_light',
-    label: 'Светофор',
-    render: (_val: any, row: any) => <TrafficLightBadge row={row} />,
-    exportValue: (row: any) => {
-      const result = getTrafficLight(row);
-      const meta = TRAFFIC_LIGHT_META[result.status];
-      const reasons = result.reasons.map((r) => r.message).join('; ');
-      return reasons ? `${meta.label}: ${reasons}` : meta.label;
-    },
+    key: 'status',
+    label: 'Статус',
+    render: (_val: any, row: any) => <StatusBadge row={row} />,
   },
   {
     key: 'has_data_anomaly',
@@ -107,7 +87,7 @@ export function JuridicalPersonsPage() {
   }
 
   const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
-  const redCount = filtered.filter((d) => getTrafficLight(d).status === 'red').length;
+  const partialCount = filtered.filter((d) => getRecordStatusCode(d) === 'partially_resolved').length;
   const anomalyCount = filtered.filter((d) => d.has_data_anomaly === true).length;
 
   return (
@@ -148,10 +128,10 @@ export function JuridicalPersonsPage() {
           color="yellow"
         />
         <StatCard
-          title="Красная зона (светофор)"
-          value={redCount}
-          icon={Clock}
-          color="red"
+          title="Устранено не полностью"
+          value={partialCount}
+          icon={AlertCircle}
+          color="yellow"
         />
       </div>
 
@@ -171,6 +151,7 @@ export function JuridicalPersonsPage() {
           exportFilename="juridical_persons"
           showExport
           rowLink={(row) => `/juridical-persons/${row.id}`}
+          rowClassName={getRowStatusClass}
           emptyMessage={onlyAnomalies ? 'Записей, требующих проверки данных, не найдено' : 'Записей не найдено'}
         />
       )}

@@ -36,6 +36,8 @@ interface DataTableProps<T extends DataRow> {
   rowLink?: (row: T) => string;
   showExport?: boolean;
   titleKey?: string;
+  /** Дополнительный класс строки таблицы (например, цвет статуса). */
+  rowClassName?: (row: T) => string | undefined;
 }
 
 const TITLE_KEYS = ['name', 'building_address', 'address', 'settlement', 'fire_card_number', 'object_name'];
@@ -70,11 +72,11 @@ const COLUMN_WEIGHTS: Record<string, number> = {
   violations_fixed: 6,
   violations_resolved: 6,
   status_raw: 11,
+  status: 11,
   traffic_light: 7,
   has_data_anomaly: 7,
   admin_measures: 12,
   notes: 12,
-  status: 7,
   act_status: 8,
   fire_card_number: 7,
   fire_date: 8,
@@ -122,6 +124,7 @@ export function DataTable<T extends DataRow>({
   rowLink,
   showExport = true,
   titleKey,
+  rowClassName,
 }: DataTableProps<T>) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -376,7 +379,7 @@ export function DataTable<T extends DataRow>({
                     onClick={() => rowLink && navigate(rowLink(row))}
                     className={`table-row-striped transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/[0.06] ${
                       rowLink ? 'cursor-pointer' : ''
-                    }`}
+                    } ${rowClassName?.(row) ?? ''}`}
                   >
                     {columns.map((col) => {
                       const raw = row[col.key];
@@ -440,7 +443,7 @@ export function DataTable<T extends DataRow>({
                   onClick={() => rowLink && navigate(rowLink(row))}
                   className={`p-4 transition-colors active:bg-brand-50/50 dark:active:bg-brand-500/[0.06] ${
                     rowLink ? 'cursor-pointer' : ''
-                  }`}
+                  } ${rowClassName?.(row) ?? ''}`}
                 >
                   <div className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-7 min-w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 px-1.5 text-[11px] font-bold text-white shadow-sm">

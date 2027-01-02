@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DepartmentField } from '@/components/DepartmentField';
+import { StatusSelect } from '@/components/StatusSelect';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
 import { addWorkingDays, formatDate } from '@/types';
@@ -395,11 +396,10 @@ export default function ApartmentBuildingCard() {
               />
             </div>
             <div className="space-y-2">
-              <label className="label !mb-0">Статус (как в отчёте)</label>
-              <input
+              <label className="label !mb-0">Статус</label>
+              <StatusSelect
                 name="status_raw"
                 defaultValue={record.status_raw ?? ''}
-                className="input-field"
               />
             </div>
           </div>
