@@ -23,6 +23,15 @@ import {
 import { STATUS_ACCENT_CLASS } from '@/lib/statuses';
 import { Save, Edit, ArrowLeft, Building2, ShieldAlert, Clock, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 
+/** «5/123» → зона 5, номер дела 123; без разделителя — всё значение номер дела. */
+function splitControlCase(value: string): { zone: string; number: string } {
+  const cleaned = String(value).trim().replace(/^№\s*/, '');
+  if (!cleaned) return { zone: '', number: '' };
+  const m = cleaned.match(/^(\d+)\s*[\/\\]\s*(.*)$/);
+  if (m) return { zone: m[1], number: m[2].trim() };
+  return { zone: '', number: cleaned };
+}
+
 export default function InspectionCard() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -40,6 +49,9 @@ export default function InspectionCard() {
   const [r2, setR2] = useState('');
   const [i2, setI2] = useState('');
   const [r2Manual, setR2Manual] = useState(false);
+  // Контрольно-наблюдательное дело: зона инспектора и номер дела (без зоны)
+  const [caseZone, setCaseZone] = useState('');
+  const [caseNumber, setCaseNumber] = useState('');
   const isNew = id === 'new' || !id;
   const readOnly = profile?.role === 'viewer';
 
@@ -53,6 +65,8 @@ export default function InspectionCard() {
       setR2('');
       setI2('');
       setR2Manual(false);
+      setCaseZone('');
+      setCaseNumber('');
       setError('');
       setLoading(false);
       return;
@@ -80,6 +94,14 @@ export default function InspectionCard() {
       setI2(data.enhanced_inspection_2_date ?? '');
       // Если II-перевод совпадает с I-перевод + 3 мес., считаем его автоматическим
       setR2Manual(Boolean(nextR2) && nextR2 !== addMonthsToIso(nextR1, 3));
+      // КНД: «зона/номер» из файла раскладываем на два поля
+      const caseFallback = splitControlCase(data.control_case_raw ?? '');
+      setCaseZone(
+        data.control_case_zone != null ? String(data.control_case_zone) : caseFallback.zone
+      );
+      setCaseNumber(
+        data.control_case_number ?? (data.control_case_raw ? caseFallback.number : '')
+      );
     } catch (err: any) {
       setError(err.message || 'Карточка не найдена');
     } finally {
@@ -128,9 +150,18 @@ export default function InspectionCard() {
         updates.object_name = formData.get('object_name') || null;
         updates.factual_address = formData.get('factual_address') || null;
         updates.planned_month_year = formData.get('planned_month_year') || null;
-        updates.control_case_raw = formData.get('control_case_raw') || null;
-        updates.control_case_zone = formData.get('control_case_zone') ? parseInt(String(formData.get('control_case_zone')), 10) : null;
-        updates.control_case_number = formData.get('control_case_number') || null;
+        const zoneDigits = caseZone.replace(/\D/g, '');
+        const nextZone = zoneDigits ? parseInt(zoneDigits, 10) : null;
+        const nextCaseNumber = caseNumber.trim() || null;
+        updates.control_case_zone = nextZone;
+        updates.control_case_number = nextCaseNumber;
+        updates.control_case_raw = nextCaseNumber
+          ? nextZone != null
+            ? `${nextZone}/${nextCaseNumber}`
+            : nextCaseNumber
+          : nextZone != null
+          ? String(nextZone)
+          : null;
         updates.plan_event_date = formData.get('plan_event_date') || null;
         updates.prescription_deadline = formData.get('prescription_deadline') || null;
         updates.unscheduled_prescription_check = followup || null;
@@ -216,6 +247,18 @@ export default function InspectionCard() {
     setR2Manual(Boolean(value));
   };
 
+  const handleCaseNumberChange = (value: string) => {
+    // Если ввели «зона/номер» (как в файле), часть до «/» переносим в зону инспектора,
+    // а часть после «/» остаётся номером контрольно-наблюдательного дела.
+    const m = value.match(/^\s*№?\s*(\d+)\s*[\/\\]\s*(.*)$/);
+    if (m) {
+      setCaseZone(m[1]);
+      setCaseNumber(m[2]);
+    } else {
+      setCaseNumber(value);
+    }
+  };
+
   const liveRecord: DeadlineRecord = {
     ...(record || {}),
     ...(statusValue ? { status: statusValue, status_raw: statusValue, status_code: null } : {}),
@@ -282,9 +325,13 @@ export default function InspectionCard() {
       {!isNew && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <StatCard title="Юр. лицо / ИП" value={record.name || '—'} icon={Building2} />
-          <StatCard title="Зона" value={record.control_case_zone ?? '—'} icon={ShieldAlert} />
           <StatCard
-            title="№ контрольно-надз. дела"
+            title="Зона инспектора"
+            value={record.control_case_zone ?? '—'}
+            icon={ShieldAlert}
+          />
+          <StatCard
+            title="№ контрольно-наблюд. дела"
             value={record.control_case_number ?? record.control_case_raw ?? '—'}
             icon={CheckCircle2}
           />
@@ -367,32 +414,25 @@ export default function InspectionCard() {
             </div>
             <div className="space-y-2">
               <label className="label !mb-0">
-                № контрольно-наблюд. дела (как в файле)
-              </label>
-              <input
-                name="control_case_raw"
-                defaultValue={record.control_case_raw}
-                className="input-field"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="label !mb-0">
-                Зона инспектора (первая цифра дела)
-              </label>
-              <input
-                type="number"
-                name="control_case_zone"
-                defaultValue={record.control_case_zone}
-                className="input-field"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="label !mb-0">
-                Номер дела без зоны
+                № контрольно-наблюд. дела
               </label>
               <input
                 name="control_case_number"
-                defaultValue={record.control_case_number}
+                value={caseNumber}
+                onChange={(e) => handleCaseNumberChange(e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="label !mb-0">
+                Зона инспектора
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                name="control_case_zone"
+                value={caseZone}
+                onChange={(e) => setCaseZone(e.target.value.replace(/\D/g, ''))}
                 className="input-field"
               />
             </div>
