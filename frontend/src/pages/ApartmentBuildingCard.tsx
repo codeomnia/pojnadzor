@@ -8,10 +8,11 @@ import { DepartmentField } from '@/components/DepartmentField';
 import { StatusSelect } from '@/components/StatusSelect';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
-import { addWorkingDays, formatDate } from '@/types';
+import { formatDate } from '@/types';
 import {
   getTrafficLight,
   getArticleHints,
+  isOverdueAct,
   validateEnhancedDates,
   getEnhancedStages,
   addMonthsToIso,
@@ -282,14 +283,6 @@ export default function ApartmentBuildingCard() {
     setR2Manual(Boolean(value));
   };
 
-  const prescriptionDeadline = record.prescription_due_date
-    ? new Date(record.prescription_due_date)
-    : null;
-  const actDeadline = prescriptionDeadline
-    ? addWorkingDays(prescriptionDeadline, 10)
-    : null;
-  const isOverdueAct = actDeadline && new Date(actDeadline) < new Date();
-
   const liveRecord: DeadlineRecord = {
     ...(record || {}),
     ...(statusValue ? { status: statusValue, status_raw: statusValue, status_code: null } : {}),
@@ -303,6 +296,8 @@ export default function ApartmentBuildingCard() {
   };
   const enhancedIssues = validateEnhancedDates(liveRecord);
   const enhancedStages = getEnhancedStages(liveRecord);
+  // Статус акта — по тем же правилам, что светофор и карточка «Акты — просрочено».
+  const actOverdue = isOverdueAct(liveRecord);
   const trafficLight = getTrafficLight(liveRecord);
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
   const articleHints = getArticleHints(liveRecord);
@@ -345,9 +340,9 @@ export default function ApartmentBuildingCard() {
           <StatCard title="ВМК (дата)" value={formatDate(record.vmk_date)} icon={Clock} />
           <StatCard
             title="Статус акта"
-            value={record.prescription_due_date ? (isOverdueAct ? 'Просрочено' : 'В срок') : '—'}
+            value={record.prescription_due_date ? (actOverdue ? 'Просрочено' : 'В срок') : '—'}
             icon={AlertTriangle}
-            color={isOverdueAct ? 'red' : 'green'}
+            color={actOverdue ? 'red' : 'green'}
           />
         </div>
       )}

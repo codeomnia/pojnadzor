@@ -8,10 +8,10 @@ import { DepartmentField } from '@/components/DepartmentField';
 import { StatusSelect } from '@/components/StatusSelect';
 import { useAuth } from '@/hooks/useAuth';
 import { insertWithRowIndex } from '@/lib/rowIndex';
-import { addWorkingDays } from '@/types';
 import {
   getTrafficLight,
   getArticleHints,
+  isOverdueAct,
   validateEnhancedDates,
   getEnhancedStages,
   addMonthsToIso,
@@ -216,20 +216,6 @@ export default function InspectionCard() {
     setR2Manual(Boolean(value));
   };
 
-  const prescriptionDeadline = record.prescription_deadline
-    ? new Date(record.prescription_deadline)
-    : null;
-  const planActDeadline = prescriptionDeadline
-    ? addWorkingDays(prescriptionDeadline, 10)
-    : null;
-  const unscheduledActDeadline = prescriptionDeadline
-    ? addWorkingDays(prescriptionDeadline, 3)
-    : null;
-  const activeActDeadline =
-    inspectionType === 'plan' ? planActDeadline : unscheduledActDeadline;
-  const isOverdue =
-    activeActDeadline && new Date(activeActDeadline) < new Date();
-
   const liveRecord: DeadlineRecord = {
     ...(record || {}),
     ...(statusValue ? { status: statusValue, status_raw: statusValue, status_code: null } : {}),
@@ -243,6 +229,8 @@ export default function InspectionCard() {
   };
   const enhancedIssues = validateEnhancedDates(liveRecord);
   const enhancedStages = getEnhancedStages(liveRecord);
+  // Статус акта — по тем же правилам, что светофор и карточка «Акты — просрочено».
+  const actOverdue = isOverdueAct(liveRecord);
   const trafficLight = getTrafficLight(liveRecord);
   const trafficMeta = TRAFFIC_LIGHT_META[trafficLight.status];
   const articleHints = getArticleHints(liveRecord);
@@ -302,9 +290,9 @@ export default function InspectionCard() {
           />
           <StatCard
             title="Статус акта"
-            value={record.prescription_deadline ? (isOverdue ? 'Просрочено' : 'В срок') : '—'}
+            value={record.prescription_deadline ? (actOverdue ? 'Просрочено' : 'В срок') : '—'}
             icon={Clock}
-            color={isOverdue ? 'red' : 'green'}
+            color={actOverdue ? 'red' : 'green'}
           />
         </div>
       )}

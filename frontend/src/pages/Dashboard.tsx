@@ -247,7 +247,7 @@ export function Dashboard() {
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-rose-600 dark:text-rose-300">Акты — просрочено</p>
                 <p className="mt-1.5 font-display text-4xl font-extrabold tracking-tight text-ink-900 dark:text-white">{overdueAnim}</p>
-                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Срок оформления акта истёк</p>
+                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Срок предписания истёк, проверка не назначена</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-lg shadow-rose-500/30 transition-transform duration-300 group-hover:scale-110">
                 <Clock className="h-5 w-5" />
@@ -264,7 +264,7 @@ export function Dashboard() {
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-amber-600 dark:text-amber-300">Акты — на контроле</p>
                 <p className="mt-1.5 font-display text-4xl font-extrabold tracking-tight text-ink-900 dark:text-white">{warningAnim}</p>
-                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">До истечения срока ≤ 2 дней</p>
+                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">До срока предписания ≤ 2 дней</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/30 transition-transform duration-300 group-hover:scale-110">
                 <CheckCircle2 className="h-5 w-5" />
