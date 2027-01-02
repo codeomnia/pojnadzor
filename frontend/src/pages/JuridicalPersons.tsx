@@ -18,7 +18,7 @@ import {
   getRowStatusClass,
   getRecordStatusCode,
 } from '@/lib/statuses';
-import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock } from 'lucide-react';
+import { Building2, FileText, Plus, AlertTriangle, ShieldCheck, AlertCircle, Filter, Clock, Search } from 'lucide-react';
 
 function AnomalyBadge({ row }: { row: any }) {
   if (!row.has_data_anomaly) return <span className="text-ink-400">—</span>;
@@ -39,6 +39,8 @@ export function JuridicalPersonsPage() {
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [overdueOnly, setOverdueOnly] = useFlagParam('overdue');
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
+  const [addressFilter, setAddressFilter] = useState('');
+  const [monthYearFilter, setMonthYearFilter] = useState('');
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -72,6 +74,25 @@ export function JuridicalPersonsPage() {
               .lt('prescription_deadline', new Date().toISOString().split('T')[0])
               .is('unscheduled_prescription_check', null)
               .or('status_code.is.null,status_code.neq.resolved');
+          }
+          // Фильтр по адресу (факт адрес / объект деятельности)
+          const addrLower = (addressFilter || '').trim().toLowerCase();
+          if (addrLower) {
+            query = query.or(
+              `factual_address.ilike.%${addrLower}%,object_name.ilike.%${addrLower}%`
+            );
+          }
+          // Фильтр по месяцу/году планового мероприятия
+          const my = (monthYearFilter || '').trim();
+          if (my) {
+            // Нормируем формат: ожидаем "ММ.ГГГГ" или "ММ.ГГ"
+            const normalized = my.replace(/\s*г\.$/, "").trim();
+            const [month, year] = normalized.split(".").map(s => s.trim());
+            if (month && year) {
+              const start = `${year}-${month.padStart(2, '0')}-01`;
+              const end = `${year}-${month.padStart(2, '0')}-31`;
+              query = query.gte('planned_month_year', start).lte('planned_month_year', end);
+            }
           }
           return query;
         },
@@ -176,6 +197,59 @@ export function JuridicalPersonsPage() {
         tone="from-blue-500 to-indigo-600"
       >
         <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
+        <div className="flex items-center gap-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <input
+            value={addressFilter}
+            onChange={(e) => setAddressFilter(e.target.value)}
+            placeholder="Поиск по адресу…"
+            className="input-field !py-2 pl-9 pr-8 text-[13px] w-64"
+          />
+        </div>
+        <select
+          value={monthYearFilter}
+          onChange={(e) => setMonthYearFilter(e.target.value)}
+          className="input-field select-field w-48"
+          title="Фильтр по месяцу/году плановой проверки"
+        >
+          <option value="">Все месяцы</option>
+          <option value="01.2024">01.2024</option>
+          <option value="02.2024">02.2024</option>
+          <option value="03.2024">03.2024</option>
+          <option value="04.2024">04.2024</option>
+          <option value="05.2024">05.2024</option>
+          <option value="06.2024">06.2024</option>
+          <option value="07.2024">07.2024</option>
+          <option value="08.2024">08.2024</option>
+          <option value="09.2024">09.2024</option>
+          <option value="10.2024">10.2024</option>
+          <option value="11.2024">11.2024</option>
+          <option value="12.2024">12.2024</option>
+          <option value="01.2025">01.2025</option>
+          <option value="02.2025">02.2025</option>
+          <option value="03.2025">03.2025</option>
+          <option value="04.2025">04.2025</option>
+          <option value="05.2025">05.2025</option>
+          <option value="06.2025">06.2025</option>
+          <option value="07.2025">07.2025</option>
+          <option value="08.2025">08.2025</option>
+          <option value="09.2025">09.2025</option>
+          <option value="10.2025">10.2025</option>
+          <option value="11.2025">11.2025</option>
+          <option value="12.2025">12.2025</option>
+          <option value="01.2026">01.2026</option>
+          <option value="02.2026">02.2026</option>
+          <option value="03.2026">03.2026</option>
+          <option value="04.2026">04.2026</option>
+          <option value="05.2026">05.2026</option>
+          <option value="06.2026">06.2026</option>
+          <option value="07.2026">07.2026</option>
+          <option value="08.2026">08.2026</option>
+          <option value="09.2026">09.2026</option>
+          <option value="10.2026">10.2026</option>
+          <option value="11.2026">11.2026</option>
+          <option value="12.2026">12.2026</option>
+        </select>
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}
           onClick={() => setOnlyAnomalies((v) => !v)}
