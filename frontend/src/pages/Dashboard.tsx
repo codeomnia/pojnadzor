@@ -112,8 +112,9 @@ export function Dashboard() {
 
       const withDept = (query: any) => (filter ? query.eq('department', filter) : query);
 
-      // Меняем count: 'exact' на count: 'estimated' — скорость в 10–100×
-      const countEst = { count: 'estimated' };
+      // Точный count без тела ответа (head): estimated врёт из-за устаревшей
+      // статистики планировщика после массового импорта (1001 вместо 6031).
+      const countEst = { count: 'exact' as const, head: true as const };
 
       const [jRes, aRes, fRes, iRes, overdueRes, warningRes] = await Promise.all([
         withDept(supabase.from('juridical_persons').select('id', countEst)),
