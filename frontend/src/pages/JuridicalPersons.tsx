@@ -142,25 +142,6 @@ export function JuridicalPersonsPage() {
               .is('unscheduled_prescription_check', null)
               .or('status_code.is.null,status_code.neq.resolved');
           }
-          // Фильтр по адресу (факт адрес / объект деятельности)
-          const addrLower = (addressFilter || '').trim().toLowerCase();
-          if (addrLower) {
-            query = query.or(
-              `factual_address.ilike.%${addrLower}%,object_name.ilike.%${addrLower}%`
-            );
-          }
-          // Фильтр по месяцу/году планового мероприятия
-          const my = (monthYearFilter || '').trim();
-          if (my) {
-            // Нормируем формат: ожидаем "ММ.ГГГГ" или "ММ.ГГ"
-            const normalized = my.replace(/\s*г\.$/, "").trim();
-            const [month, year] = normalized.split(".").map(s => s.trim());
-            if (month && year) {
-              const start = `${year}-${month.padStart(2, '0')}-01`;
-              const end = `${year}-${month.padStart(2, '0')}-31`;
-              query = query.gte('planned_month_year', start).lte('planned_month_year', end);
-            }
-          }
           return query;
         },
         { department: deptFilter === 'Все' ? null : deptFilter }
@@ -194,7 +175,56 @@ export function JuridicalPersonsPage() {
     }
   }, []);
 
-  const filtered = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
+  const monthOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data) {
+      const raw = String(row.planned_month_year ?? '').trim();
+      if (!raw) continue;
+      // Нормализуем "MM.YYYY" / "MM.YYYYг." / "MM.YYг." в ключ MM.YYYY
+      const m = raw.replace(/\s*г\.?$/i, '').trim().match(/^(\d{1,2})\.(\d{2}|\d{4})$/);
+      if (m) {
+        const mm = m[1].padStart(2, '0');
+        const yy = m[2].length === 2 ? `20${m[2]}` : m[2];
+        const key = `${mm}.${yy}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      } else {
+        // Нестандартный формат (диапазон и т.п.) — оставляем как есть
+        counts.set(raw, (counts.get(raw) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => {
+        const pa = a[0].match(/(\d{2})\.(\d{4})/);
+        const pb = b[0].match(/(\d{2})\.(\d{4})/);
+        if (pa && pb) return `${pa[2]}-${pa[1]}`.localeCompare(`${pb[2]}-${pb[1]}`);
+        if (pa) return -1;
+        if (pb) return 1;
+        return a[0].localeCompare(b[0], 'ru');
+      });
+  }, [data]);
+
+  const filtered = useMemo(() => {
+    let rows = deptFilter === 'Все' ? data : data.filter((d) => d.department === deptFilter);
+    const addr = addressFilter.trim().toLowerCase();
+    if (addr) {
+      rows = rows.filter((d) => {
+        const hay = `${d.factual_address ?? ''} ${d.object_name ?? ''} ${d.name ?? ''}`.toLowerCase();
+        return hay.includes(addr);
+      });
+    }
+    const my = monthYearFilter.trim();
+    if (my) {
+      rows = rows.filter((d) => {
+        const raw = String(d.planned_month_year ?? '').trim();
+        if (!raw) return false;
+        const norm = raw.replace(/\s*г\.?$/i, '').trim();
+        const m = norm.match(/^(\d{1,2})\.(\d{2}|\d{4})$/);
+        const key = m ? `${m[1].padStart(2, '0')}.${m[2].length === 2 ? `20${m[2]}` : m[2]}` : raw;
+        return key === my || raw.includes(my) || norm.includes(my);
+      });
+    }
+    return rows;
+  }, [data, deptFilter, addressFilter, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -381,43 +411,12 @@ export function JuridicalPersonsPage() {
           className="input-field select-field w-48"
           title="Фильтр по месяцу/году плановой проверки"
         >
-          <option value="">Все месяцы</option>
-          <option value="01.2024">01.2024</option>
-          <option value="02.2024">02.2024</option>
-          <option value="03.2024">03.2024</option>
-          <option value="04.2024">04.2024</option>
-          <option value="05.2024">05.2024</option>
-          <option value="06.2024">06.2024</option>
-          <option value="07.2024">07.2024</option>
-          <option value="08.2024">08.2024</option>
-          <option value="09.2024">09.2024</option>
-          <option value="10.2024">10.2024</option>
-          <option value="11.2024">11.2024</option>
-          <option value="12.2024">12.2024</option>
-          <option value="01.2025">01.2025</option>
-          <option value="02.2025">02.2025</option>
-          <option value="03.2025">03.2025</option>
-          <option value="04.2025">04.2025</option>
-          <option value="05.2025">05.2025</option>
-          <option value="06.2025">06.2025</option>
-          <option value="07.2025">07.2025</option>
-          <option value="08.2025">08.2025</option>
-          <option value="09.2025">09.2025</option>
-          <option value="10.2025">10.2025</option>
-          <option value="11.2025">11.2025</option>
-          <option value="12.2025">12.2025</option>
-          <option value="01.2026">01.2026</option>
-          <option value="02.2026">02.2026</option>
-          <option value="03.2026">03.2026</option>
-          <option value="04.2026">04.2026</option>
-          <option value="05.2026">05.2026</option>
-          <option value="06.2026">06.2026</option>
-          <option value="07.2026">07.2026</option>
-          <option value="08.2026">08.2026</option>
-          <option value="09.2026">09.2026</option>
-          <option value="10.2026">10.2026</option>
-          <option value="11.2026">11.2026</option>
-          <option value="12.2026">12.2026</option>
+          <option value="">Все месяцы/годы</option>
+          {monthOptions.map(([value, count]) => (
+            <option key={value} value={value}>
+              {value} ({count})
+            </option>
+          ))}
         </select>
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}

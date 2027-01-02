@@ -128,25 +128,6 @@ export function ApartmentBuildingsPage() {
               query = query.not('department', 'in', pgrestInList(excludeDepartments));
             }
             if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
-            // Фильтр по адресу (адрес жилого дома / наименование юр-лица)
-            const addrLower = (addressFilter || '').trim().toLowerCase();
-            if (addrLower) {
-              query = query.or(
-                `building_address.ilike.%${addrLower}%,management_org_info.ilike.%${addrLower}%`
-              );
-            }
-            // Фильтр по месяцу/году ВМК (vmk_date)
-            const my = (monthYearFilter || '').trim();
-            if (my) {
-              // Нормируем формат: ожидаем "ММ.ГГГГ" или "ММ.ГГ"
-              const normalized = my.replace(/\s*г\.$/, "").trim();
-              const [month, year] = normalized.split(".").map(s => s.trim());
-              if (month && year) {
-                const start = `${year}-${month.padStart(2, '0')}-01`;
-                const end = `${year}-${month.padStart(2, '0')}-31`;
-                query = query.gte('vmk_date', start).lte('vmk_date', end);
-              }
-            }
             return query;
           },
           { department: deptFilter === 'Все' ? null : deptFilter }
@@ -200,11 +181,41 @@ export function ApartmentBuildingsPage() {
     }
   }, []);
 
-  const filtered = data.filter(
-    (d) =>
-      (deptFilter === 'Все' || d.department === deptFilter) &&
-      (!onlyAnomalies || d.has_data_anomaly === true)
-  );
+  const monthOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data) {
+      const raw = String(row.vmk_date ?? '').slice(0, 10);
+      const m = raw.match(/^(\d{4})-(\d{2})/);
+      if (!m) continue;
+      const key = `${m[2]}.${m[1]}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => {
+      const [ma, ya] = a[0].split('.');
+      const [mb, yb] = b[0].split('.');
+      return `${ya}-${ma}`.localeCompare(`${yb}-${mb}`);
+    });
+  }, [data]);
+
+  const filtered = useMemo(() => {
+    return data.filter((d) => {
+      if (deptFilter !== 'Все' && d.department !== deptFilter) return false;
+      if (onlyAnomalies && d.has_data_anomaly !== true) return false;
+      const addr = addressFilter.trim().toLowerCase();
+      if (addr) {
+        const hay = `${d.building_address ?? ''} ${d.management_org_info ?? ''}`.toLowerCase();
+        if (!hay.includes(addr)) return false;
+      }
+      const my = monthYearFilter.trim();
+      if (my) {
+        const [month, year] = my.split('.').map((s) => s.trim());
+        const isoPrefix = month && year ? `${year}-${month.padStart(2, '0')}` : my;
+        const vmk = String(d.vmk_date ?? '');
+        if (!vmk.startsWith(isoPrefix) && !vmk.includes(my)) return false;
+      }
+      return true;
+    });
+  }, [data, deptFilter, onlyAnomalies, addressFilter, monthYearFilter]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = {
@@ -368,39 +379,12 @@ export function ApartmentBuildingsPage() {
           className="input-field select-field w-48"
           title="Фильтр по месяцу/году ВМК"
         >
-          <option value="">Все месяцы</option>
-          <option value="05.2023">05.2023</option>
-          <option value="06.2023">06.2023</option>
-          <option value="07.2023">07.2023</option>
-          <option value="08.2023">08.2023</option>
-          <option value="09.2023">09.2023</option>
-          <option value="10.2023">10.2023</option>
-          <option value="11.2023">11.2023</option>
-          <option value="12.2023">12.2023</option>
-          <option value="01.2024">01.2024</option>
-          <option value="02.2024">02.2024</option>
-          <option value="03.2024">03.2024</option>
-          <option value="04.2024">04.2024</option>
-          <option value="05.2024">05.2024</option>
-          <option value="06.2024">06.2024</option>
-          <option value="07.2024">07.2024</option>
-          <option value="08.2024">08.2024</option>
-          <option value="09.2024">09.2024</option>
-          <option value="10.2024">10.2024</option>
-          <option value="11.2024">11.2024</option>
-          <option value="12.2024">12.2024</option>
-          <option value="01.2025">01.2025</option>
-          <option value="02.2025">02.2025</option>
-          <option value="03.2025">03.2025</option>
-          <option value="04.2025">04.2025</option>
-          <option value="05.2025">05.2025</option>
-          <option value="06.2025">06.2025</option>
-          <option value="07.2025">07.2025</option>
-          <option value="08.2025">08.2025</option>
-          <option value="09.2025">09.2025</option>
-          <option value="10.2025">10.2025</option>
-          <option value="11.2025">11.2025</option>
-          <option value="12.2025">12.2025</option>
+          <option value="">Все месяцы (ВМК)</option>
+          {monthOptions.map(([value, count]) => (
+            <option key={value} value={value}>
+              {value} ({count})
+            </option>
+          ))}
         </select>
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}
