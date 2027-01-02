@@ -7,7 +7,7 @@ import { textOrNull } from '@/components/RowDetail';
 import { useDepartmentFilter, useStatusFilterParam } from '@/hooks/useFilterParams';
 import { StatCard, DepartmentFilter } from '@/components/layout';
 import { PageHeader } from '@/components/PageHeader';
-import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck } from 'lucide-react';
+import { Building2, Landmark, Plus, AlertTriangle, AlertCircle, Filter, ShieldCheck, Search } from 'lucide-react';
 import { canEditData, type UserRole } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,8 @@ export function ApartmentBuildingsPage() {
   const [deptFilter, setDeptFilter] = useDepartmentFilter();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [statusFilter, setStatusFilter] = useStatusFilterParam();
+  const [addressFilter, setAddressFilter] = useState('');
+  const [monthYearFilter, setMonthYearFilter] = useState('');
   const navigate = useNavigate();
   const { profile } = useAuth();
   const canEdit = canEditData(profile?.role as UserRole | undefined);
@@ -68,6 +70,25 @@ export function ApartmentBuildingsPage() {
               query = query.not('department', 'in', pgrestInList(excludeDepartments));
             }
             if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
+            // Фильтр по адресу (адрес жилого дома / наименование юр-лица)
+            const addrLower = (addressFilter || '').trim().toLowerCase();
+            if (addrLower) {
+              query = query.or(
+                `building_address.ilike.%${addrLower}%,management_org_info.ilike.%${addrLower}%`
+              );
+            }
+            // Фильтр по месяцу/году ВМК (vmk_date)
+            const my = (monthYearFilter || '').trim();
+            if (my) {
+              // Нормируем формат: ожидаем "ММ.ГГГГ" или "ММ.ГГ"
+              const normalized = my.replace(/\s*г\.$/, "").trim();
+              const [month, year] = normalized.split(".").map(s => s.trim());
+              if (month && year) {
+                const start = `${year}-${month.padStart(2, '0')}-01`;
+                const end = `${year}-${month.padStart(2, '0')}-31`;
+                query = query.gte('vmk_date', start).lte('vmk_date', end);
+              }
+            }
             return query;
           },
           { department: deptFilter === 'Все' ? null : deptFilter }
@@ -194,6 +215,55 @@ export function ApartmentBuildingsPage() {
         tone="from-sky-500 to-cyan-500"
       >
         <DepartmentFilter value={deptFilter} onChange={setDeptFilter} />
+        <div className="flex items-center gap-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <input
+            value={addressFilter}
+            onChange={(e) => setAddressFilter(e.target.value)}
+            placeholder="Поиск по адресу…"
+            className="input-field !py-2 pl-9 pr-8 text-[13px] w-64"
+          />
+        </div>
+        <select
+          value={monthYearFilter}
+          onChange={(e) => setMonthYearFilter(e.target.value)}
+          className="input-field select-field w-48"
+          title="Фильтр по месяцу/году ВМК"
+        >
+          <option value="">Все месяцы</option>
+          <option value="05.2023">05.2023</option>
+          <option value="06.2023">06.2023</option>
+          <option value="07.2023">07.2023</option>
+          <option value="08.2023">08.2023</option>
+          <option value="09.2023">09.2023</option>
+          <option value="10.2023">10.2023</option>
+          <option value="11.2023">11.2023</option>
+          <option value="12.2023">12.2023</option>
+          <option value="01.2024">01.2024</option>
+          <option value="02.2024">02.2024</option>
+          <option value="03.2024">03.2024</option>
+          <option value="04.2024">04.2024</option>
+          <option value="05.2024">05.2024</option>
+          <option value="06.2024">06.2024</option>
+          <option value="07.2024">07.2024</option>
+          <option value="08.2024">08.2024</option>
+          <option value="09.2024">09.2024</option>
+          <option value="10.2024">10.2024</option>
+          <option value="11.2024">11.2024</option>
+          <option value="12.2024">12.2024</option>
+          <option value="01.2025">01.2025</option>
+          <option value="02.2025">02.2025</option>
+          <option value="03.2025">03.2025</option>
+          <option value="04.2025">04.2025</option>
+          <option value="05.2025">05.2025</option>
+          <option value="06.2025">06.2025</option>
+          <option value="07.2025">07.2025</option>
+          <option value="08.2025">08.2025</option>
+          <option value="09.2025">09.2025</option>
+          <option value="10.2025">10.2025</option>
+          <option value="11.2025">11.2025</option>
+          <option value="12.2025">12.2025</option>
+        </select>
         <Button
           variant={onlyAnomalies ? 'default' : 'secondary'}
           onClick={() => setOnlyAnomalies((v) => !v)}
