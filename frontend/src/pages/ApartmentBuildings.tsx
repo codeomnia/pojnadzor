@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
-import { fetchAllRows } from '@/lib/fetchAll';
+import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
 import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
@@ -53,32 +53,44 @@ export function ApartmentBuildingsPage() {
     let rows: any[] = [];
     try {
       try {
-        // Пагинация внутри fetchAllRows; count не запрашиваем.
-        rows = await fetchAllRows<any>(() => {
-          let query = supabase
-            .from(MULTISTORY_TABLE)
-            .select('*')
-            .order('department', { ascending: true })
-            .order('row_index', { ascending: true })
-            .order('id', { ascending: true });
-          if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
-          if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
-          return query;
-        }, 1000, 'estimated');
+        // Параллельная загрузка по подразделениям; count не запрашиваем.
+        rows = await fetchAllByDepartment<any>(
+          ({ department, onlyNullDepartment, excludeDepartments }) => {
+            let query = supabase
+              .from(MULTISTORY_TABLE)
+              .select('*')
+              .order('row_index', { ascending: true })
+              .order('id', { ascending: true });
+            if (department) query = query.eq('department', department);
+            if (onlyNullDepartment) query = query.is('department', null);
+            if (excludeDepartments) {
+              query = query.not('department', 'in', pgrestInList(excludeDepartments));
+            }
+            if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
+            return query;
+          },
+          { department: deptFilter === 'Все' ? null : deptFilter }
+        );
       } catch (err) {
         // Совместимость до применения supabase/schema.sql: читаем старую
         // таблицу apartment_buildings и приводим поля к каноническим.
         if (!isMissingSchemaError(err)) throw err;
-        const legacyRows = await fetchAllRows<any>(() => {
-          let query = supabase
-            .from('apartment_buildings')
-            .select('*')
-            .order('department', { ascending: true })
-            .order('row_index', { ascending: true })
-            .order('id', { ascending: true });
-          if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
-          return query;
-        });
+        const legacyRows = await fetchAllByDepartment<any>(
+          ({ department, onlyNullDepartment, excludeDepartments }) => {
+            let query = supabase
+              .from('apartment_buildings')
+              .select('*')
+              .order('row_index', { ascending: true })
+              .order('id', { ascending: true });
+            if (department) query = query.eq('department', department);
+            if (onlyNullDepartment) query = query.is('department', null);
+            if (excludeDepartments) {
+              query = query.not('department', 'in', pgrestInList(excludeDepartments));
+            }
+            return query;
+          },
+          { department: deptFilter === 'Все' ? null : deptFilter }
+        );
         rows = legacyRows.map(normalizeLegacyMultistory);
       }
       setData(rows);

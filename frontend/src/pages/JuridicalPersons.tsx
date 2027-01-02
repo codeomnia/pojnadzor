@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
-import { fetchAllRows } from '@/lib/fetchAll';
+import { fetchAllByDepartment, pgrestInList } from '@/lib/fetchAll';
 import { DataTable } from '@/components/DataTable';
 import { RowDetail, textOrNull } from '@/components/RowDetail';
 import { StatCard, DepartmentFilter } from '@/components/layout';
@@ -48,19 +48,26 @@ export function JuridicalPersonsPage() {
   async function loadData() {
     setLoading(true);
     try {
-      // Пагинация внутри fetchAllRows; count не запрашиваем — это убирает
-      // самый тяжёлый count-запрос под RLS и ускоряет загрузку реестра.
-      const rows = await fetchAllRows<any>(() => {
-        let query = supabase
-          .from('juridical_persons')
-          .select('*')
-          .order('department', { ascending: true })
-          .order('row_index', { ascending: true })
-          .order('id', { ascending: true });
-        if (deptFilter !== 'Все') query = query.eq('department', deptFilter);
-        if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
-        return query;
-      }, 1000, 'estimated');
+      // Параллельная загрузка по подразделениям (fetchAllByDepartment):
+      // мелкие смещения вместо глубокой OFFSET-пагинации, ~1.5 с вместо 8–9 с.
+      // count не запрашиваем — самый тяжёлый запрос под RLS исключён.
+      const rows = await fetchAllByDepartment<any>(
+        ({ department, onlyNullDepartment, excludeDepartments }) => {
+          let query = supabase
+            .from('juridical_persons')
+            .select('*')
+            .order('row_index', { ascending: true })
+            .order('id', { ascending: true });
+          if (department) query = query.eq('department', department);
+          if (onlyNullDepartment) query = query.is('department', null);
+          if (excludeDepartments) {
+            query = query.not('department', 'in', pgrestInList(excludeDepartments));
+          }
+          if (onlyAnomalies) query = query.eq('has_data_anomaly', true);
+          return query;
+        },
+        { department: deptFilter === 'Все' ? null : deptFilter }
+      );
       setData(rows);
     } catch (error) {
       console.error(error);
